@@ -19,7 +19,7 @@ const onlyEnglishZod = {
 };
 const js = (await build({
   entryPoints: [new URL("app.ts", here).pathname],
-  bundle: true, minify: true, format: "esm", target: "es2022", write: false, legalComments: "none", plugins: [onlyEnglishZod],
+  bundle: true, minify: true, format: "esm", target: "es2022", write: false, legalComments: "none", plugins: [onlyEnglishZod], loader: { ".svg": "text" },
 })).outputFiles[0].text.replaceAll("</script", "<\\/script");
 const css = (await build({
   entryPoints: [new URL("style.css", here).pathname], bundle: true, minify: true, write: false, loader: { ".css": "css" },

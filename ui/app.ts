@@ -10,6 +10,8 @@ import {
   applyHostStyleVariables,
 } from "@modelcontextprotocol/ext-apps";
 
+import WORDMARK from "./brand/powerhouse-lab.svg";
+
 type Any = Record<string, any>;
 type Result = { isError?: boolean; structuredContent?: Any; content?: { type: string; text?: string }[] };
 
@@ -71,6 +73,8 @@ function h(tag: string, attrs: Any = {}, ...kids: (Node | string | null | undefi
   return el;
 }
 const icon = (svg: string, cls = "glyph") => { const s = h("span", { class: cls }); s.innerHTML = svg; return s; };
+/** Assinatura: lembra que o card vem do conector do Lab, não de algo gerado na hora. */
+const signature = () => { const s = h("span", { class: "signature", title: "Powerhouse Lab · conector" }); s.innerHTML = WORDMARK; return s; };
 const pill = (status: string) => { const [t, tone] = STATUS[status] ?? [status, "muted"]; return h("span", { class: `pill ${tone}` }, t); };
 const tint = (w: World) => `--accent:${w.accent}`;
 
@@ -132,7 +136,8 @@ function errorView(r: Result) {
     h("div", { class: "eyebrow" }, "Powerhouse Lab"),
     h("h1", {}, e.message ?? "Algo deu errado."),
     e.nextAction ? h("p", { class: "muted" }, e.nextAction) : null,
-    e.code ? h("code", { class: "id" }, e.code) : null);
+    e.code ? h("code", { class: "id" }, e.code) : null,
+    h("footer", { class: "actions" }, signature()));
 }
 
 // ------------------------------------------------------------ Lab
@@ -181,7 +186,7 @@ function labView(sc: Any) {
           h("li", {}, h("span", { class: `dot ${(STATUS[r.status] ?? [])[1] ?? "muted"}` }), h("span", { class: "mono" }, r.workflow),
             h("span", { class: "muted small" }, ago(r.started_at)))))
       : h("p", { class: "muted small" }, "Nenhuma execução ainda."),
-    h("footer", { class: "actions" },
+    h("footer", { class: "actions" }, signature(),
       h("button", { class: "primary", onclick: () => ask(`Quero cadastrar algo no tenant ${tenant?.slug} do Powerhouse Lab.`) }, "Cadastrar")));
 }
 
@@ -275,7 +280,7 @@ function entityView(sc: Any) {
     h("footer", { class: "meta" },
       h("code", { class: "id", title: "id" }, e.id),
       h("span", { class: "muted small" }, `atualizado ${ago(e.updated_at)}`)),
-    h("footer", { class: "actions" },
+    h("footer", { class: "actions" }, signature(),
       h("button", { onclick: () => ask(`Quero ligar ${e.name} (id ${e.id}) a outra entidade no Powerhouse Lab.`) }, "Ligar"),
       h("button", { class: "primary", onclick: () => ask(`Quero editar ${e.name} (id ${e.id}) no Powerhouse Lab.`) }, "Editar")));
 
@@ -346,7 +351,8 @@ function runView(sc: Any) {
           icon(world(created.kind).glyph, "glyph tiny"), `${world(created.kind).label}: ${created.name}`)
       : null,
     h("footer", { class: "meta" }, h("code", { class: "id" }, run.id),
-      run.finished_at ? h("span", { class: "muted small" }, `terminou ${ago(run.finished_at)}`) : null));
+      run.finished_at ? h("span", { class: "muted small" }, `terminou ${ago(run.finished_at)}`) : null),
+    h("footer", { class: "actions" }, signature()));
 
   if (status === "running") poll(sc.tenant, run.id, 1500);
   else if (status === "waiting") poll(sc.tenant, run.id, 6000);
@@ -365,7 +371,8 @@ function poll(tenant: string, runId: string, ms: number) {
 
 // ------------------------------------------------------------ início
 
-paint(h("section", { class: "card skeleton" }, h("div", { class: "bar w40" }), h("div", { class: "bar w70" }), h("div", { class: "bar w55" })));
+paint(h("section", { class: "card skeleton" }, h("div", { class: "bar w40" }), h("div", { class: "bar w70" }), h("div", { class: "bar w55" }),
+  h("footer", { class: "actions" }, signature())));
 
 app.ontoolinput = (p) => { last.tenant = (p.arguments as Any)?.tenant ?? last.tenant; };
 app.ontoolresult = (r) => { last.result = r as Result; polls = 0; render(r as Result); };

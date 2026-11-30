@@ -168,6 +168,12 @@ O que o card **não** faz, de propósito, para servir aos dois hosts:
 - **Dados:** todo dado passa por chamadas de ferramenta, e o host as encaminha com o login de quem está usando.
 - **Pedidos com texto livre:** "Editar", "Ligar" e os atalhos das relações viram uma mensagem para o assistente.
 
+**Assinatura:** todo card termina com o raio + **POWERHOUSE LAB** embaixo à esquerda, para lembrar que vem do conector do Lab e não de algo gerado na hora. Segue a linguagem do guia da mini (`dan-powerhouse/mini-brand`):
+- **Vetor:** a palavra é desenhada em vetor, nunca digitada, em Inter ExtraBold.
+- **Cores:** só preto `#000000` no modo claro e off-white `#F2F2F2` no escuro.
+
+O desenho fica em `ui/brand/powerhouse-lab.svg`, gerado por `ui/brand/wordmark.py`.
+
 Há uma única ferramenta só da tela: `run_status`, invisível para o modelo, que acompanha a execução.
 
 **Mudar o card:**

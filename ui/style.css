@@ -120,7 +120,11 @@ p { margin: 0; }
 .meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 0.5px solid var(--line); }
 .meta > span { white-space: nowrap; flex: none; }
 .meta .id { color: var(--fg3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.actions { display: flex; justify-content: flex-end; gap: 8px; }
+.actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+/* Assinatura do Lab: preto no claro, off-white da mini no escuro; sempre embaixo à esquerda. */
+.signature { margin-right: auto; display: inline-flex; color: light-dark(#000000, #F2F2F2); line-height: 0; }
+[data-theme="light"] .signature { color: #000000; } [data-theme="dark"] .signature { color: #F2F2F2; }
+.signature svg { height: 11px; width: auto; display: block; }
 .actions button, .callout button { min-height: 36px; padding: 0 14px; border-radius: var(--r-sm); border: 0.5px solid var(--line2); background: transparent; font-weight: 500; }
 .actions button.primary, .callout button.primary { background: var(--inv-bg); color: var(--inv-fg); border-color: transparent; }
 .callout button.primary { flex: none; }
