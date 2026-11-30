@@ -451,6 +451,11 @@ export class TenantDO extends DurableObject<Env> {
     return true;
   }
 
+  /** Tipos de evento (normalizados) que a execução está esperando. */
+  async waitsOf(runId: string): Promise<string[]> {
+    return this.q("SELECT event_type FROM waits WHERE run_id = ? ORDER BY created_at", runId).map((r) => String(r.event_type));
+  }
+
   async finishRun(runId: string, status: "done" | "error", output: unknown) {
     this.sql.exec("UPDATE runs SET status = ?, output = ?, finished_at = ? WHERE id = ?",
       status, JSON.stringify(output ?? null), now(), runId);

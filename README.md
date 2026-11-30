@@ -150,3 +150,29 @@ UPDATE operators SET revoked_at = datetime('now') WHERE supabase_user_id = '<uui
 **Ferramentas:** `lab_overview`, `search`, `get_entity`, `register` (onboarding pelos workflows de sistema), `update_entity`, `relate`, `save_workflow` (só `operation` e `personal`), `run_workflow`, `emit_event`. Toda escrita vai para o log assinado como `mcp:<id do usuário>`.
 
 **Ligar no Claude:** Configurações → Conectores → Adicionar conector personalizado → URL `https://lab.danpowerhouse.com/mcp` → em configurações avançadas, *OAuth Client ID* = `16d633b2-19ac-4e27-94ea-c3f576e74be5`.
+
+## Cards dentro do Claude e do ChatGPT (MCP Apps)
+
+As ferramentas do MCP mostram cards interativos na conversa. É uma tela única (`ui/app.ts` + `ui/style.css`), servida como `ui://powerhouse-lab/card-<versão>.html`, que segue só o núcleo comum do padrão MCP Apps, então funciona igual no Claude e no ChatGPT:
+
+| Card | Aparece em | O que faz |
+|---|---|---|
+| **Lab** | `lab_overview` | Tenant (com troca entre tenants), os seis mundos com contagem, aprovações pendentes e últimas execuções. |
+| **Entidade** | `get_entity`, `register`, `update_entity` | Cada tipo com seu mundo: glifo, cor e campos próprios (pessoa: e-mail e mini-ID; agente: tipo, modelo, a quem responde; máquina: host, local, operador; objeto: descrição, dono; app: endereço, mantenedor). Relações viram atalhos. |
+| **Execução** | `run_workflow`, `register` em espera | Passos do workflow ao vivo e botão **Aprovar** quando está esperando aprovação. |
+
+O que o card **não** faz, de propósito, para servir aos dois hosts:
+- **Endereço próprio:** não define `ui.domain`.
+- **Recursos externos:** não carrega nada de fora (sem CDN, sem iframes).
+- **Recursos só do ChatGPT:** não usa `window.openai`.
+- **Dados:** todo dado passa por chamadas de ferramenta, e o host as encaminha com o login de quem está usando.
+- **Pedidos com texto livre:** "Editar", "Ligar" e os atalhos das relações viram uma mensagem para o assistente.
+
+Há uma única ferramenta só da tela: `run_status`, invisível para o modelo, que acompanha a execução.
+
+**Mudar o card:**
+1. Edite `ui/app.ts` ou `ui/style.css`.
+2. Rode `npm run build:ui`. Isso gera `src/ui/view.gen.ts`, que vai commitado junto.
+3. Faça o push.
+
+A versão no endereço muda sozinha, então o Claude busca a tela nova.
