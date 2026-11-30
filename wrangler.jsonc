@@ -13,9 +13,14 @@
   // Os .sql entram no bundle como texto (o Worker aplica o schema sozinho).
   "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
 
-  // D1 = plano de controle. O database_id entra quando o banco for criado na conta certa.
+  // D1 = plano de controle (criado pelo conector, schema já aplicado).
   "d1_databases": [
-    { "binding": "DB", "database_name": "powerhouse-lab-control", "migrations_dir": "migrations" }
+    {
+      "binding": "DB",
+      "database_name": "powerhouse-lab-control",
+      "database_id": "1aed7505-22a5-4294-8b03-3a047c253ca1",
+      "migrations_dir": "migrations"
+    }
   ],
 
   // R2 = arquivos das entidades, snapshots e saídas de workflows.
