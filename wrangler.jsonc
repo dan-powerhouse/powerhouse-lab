@@ -10,12 +10,13 @@
   // Endereço público. O deploy cria o DNS e o certificado (danpowerhouse.com precisa estar nesta mesma conta).
   "routes": [{ "pattern": "lab.danpowerhouse.com", "custom_domain": true }],
 
-  // MCP: login pelo Supabase Auth (OAuth 2.1). AUTH_CLIENT_ID vazio = o MCP recusa todo token.
+  // MCP: login pelo mini-ID (Supabase Auth, OAuth 2.1). AUTH_CLIENT_ID vazio = o MCP recusa todo token.
   "vars": {
     "MCP_RESOURCE_URL": "https://lab.danpowerhouse.com/mcp",
     "AUTH_ISSUER": "https://yhxvckavuwghgzbqrcxm.supabase.co/auth/v1",
-    "AUTH_AUDIENCE": "authenticated",
-    "AUTH_CLIENT_ID": ""
+    // Tokens do cliente "Powerhouse Lab · Claude" (criado pelo deploy do mini-ID) saem com esta audiência.
+    "AUTH_AUDIENCE": "https://lab.danpowerhouse.com/mcp",
+    "AUTH_CLIENT_ID": "16d633b2-19ac-4e27-94ea-c3f576e74be5"
   },
 
   // Os .sql entram no bundle como texto (o Worker aplica o schema sozinho).

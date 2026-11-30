@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import controlSql from "../migrations/0001_control_plane.sql";
 import operatorsSql from "../migrations/0002_operators.sql";
+import identitiesSql from "../migrations/0003_identities.sql";
 import type { TenantDO } from "./tenant";
 
 export interface Env {
@@ -90,7 +91,7 @@ export const tenantStub = (env: Env, tenantId: string) =>
 let controlPlane: Promise<void> | null = null;
 /** Aplica o schema do D1 uma vez por isolate (idempotente). */
 export function ensureControlPlane(env: Env): Promise<void> {
-  controlPlane ??= env.DB.batch([...splitSql(controlSql), ...splitSql(operatorsSql)].map((s) => env.DB.prepare(s)))
+  controlPlane ??= env.DB.batch([...splitSql(controlSql), ...splitSql(operatorsSql), ...splitSql(identitiesSql)].map((s) => env.DB.prepare(s)))
     .then(() => undefined)
     .catch((err) => {
       controlPlane = null;

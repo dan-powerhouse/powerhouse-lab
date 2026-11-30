@@ -230,6 +230,59 @@ export class TenantDO extends DurableObject<Env> {
     return { items, next: items.length === limit ? items[items.length - 1]!.id : null };
   }
 
+  /**
+   * Sincronização mini-ID → Lab. A pessoa usa o MESMO id do usuário no mini-ID
+   * (UUID do Supabase), para identidade, operador e pessoa coincidirem.
+   */
+  async syncIdentityPerson(p: { id: string; email: string | null; name: string | null; event: "created" | "updated" | "deleted" }) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.id)) throw new HttpError(400, "id do mini-ID inválido");
+    const actor = "mini-id";
+    const cur = this.one("SELECT * FROM entities WHERE id = ?", p.id);
+    if (p.event === "deleted") {
+      if (cur && cur.status !== "archived") return { action: "archived", entity: await this.archiveEntity(p.id, actor) };
+      return { action: "noop" };
+    }
+    if (cur && cur.kind !== "person") throw new HttpError(409, `o id ${p.id} já é usado por um ${cur.kind}`);
+    const name = p.name?.trim() || p.email?.split("@")[0] || "Pessoa";
+    const data = JSON.stringify({ email: p.email, identity: { provider: "mini-id", user_id: p.id } });
+    const t = now();
+    // Pessoa cadastrada antes à mão com o mesmo e-mail: liga a identidade a ela em vez de duplicar.
+    if (!cur && p.email) {
+      const same = this.one(
+        `SELECT * FROM entities WHERE kind = 'person' AND status <> 'archived'
+           AND lower(json_extract(data, '$.email')) = lower(?) AND json_extract(data, '$.identity.user_id') IS NULL
+         ORDER BY created_at LIMIT 1`,
+        p.email,
+      );
+      if (same) {
+        this.sql.exec("UPDATE entities SET data = json_patch(data, ?), version = version + 1, updated_at = ? WHERE id = ?",
+          JSON.stringify({ identity: { provider: "mini-id", user_id: p.id } }), t, same.id);
+        const row = this.mustEntity(same.id);
+        this.log("person.identity_linked", same.id, { user_id: p.id }, actor);
+        await this.project(row);
+        return { action: "linked", entity: out(row)! };
+      }
+    }
+    if (cur) {
+      this.sql.exec(
+        `UPDATE entities SET name = CASE WHEN ? THEN ? ELSE name END, data = json_patch(data, ?),
+           status = CASE WHEN status = 'archived' THEN 'active' ELSE status END, version = version + 1, updated_at = ?
+         WHERE id = ?`,
+        p.name ? 1 : 0, name, data, t, p.id,
+      );
+    } else {
+      this.sql.exec(
+        "INSERT INTO entities (id, kind, slug, name, status, data, created_at, updated_at) VALUES (?, 'person', NULL, ?, 'active', json_patch('{}', ?), ?, ?)",
+        p.id, name, data, t, t,
+      );
+    }
+    const row = this.mustEntity(p.id);
+    this.log(`person.identity_${cur ? "updated" : "created"}`, p.id, { version: row.version }, actor);
+    await this.project(row);
+    if (!cur) await this.emit("person.onboarded", { entity_id: p.id, source: "mini-id" }, actor);
+    return { action: cur ? "updated" : "created", entity: out(row)! };
+  }
+
   async archiveEntity(id: string, actor = "api") {
     const e = this.mustEntity(id);
     this.sql.exec("UPDATE entities SET status = 'archived', version = version + 1, updated_at = ? WHERE id = ?", now(), id);

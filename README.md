@@ -133,12 +133,15 @@ Tenant (`Authorization: Bearer <token do tenant>`), base `/t/<slug>`:
 ## MCP para o Claude (`https://lab.danpowerhouse.com/mcp`)
 
 - **Protocolo:** MCP 2026-07-28 stateless (também atende clientes 2025). Cada chamada acorda o Worker e o Durable Object do tenant; nada fica ligado.
-- **Identidade:** Supabase Auth do projeto `mini-system` (OAuth 2.1), usado só como identidade. O Lab confere o token com as chaves públicas do Supabase, sem chamar o Supabase.
-- **Só entra token do cliente do Lab** (`AUTH_CLIENT_ID` no `wrangler.jsonc`). Tokens de outros clientes (ex.: o MCP do mini system) são recusados. Com `AUTH_CLIENT_ID` vazio, o MCP recusa tudo.
+- **Identidade:** mini-ID (`https://id.danpowerhouse.com`, Supabase Auth com OAuth 2.1). O Lab confere o token com as chaves públicas, sem chamar o Supabase, e só aceita `aud = https://lab.danpowerhouse.com/mcp` do cliente `Powerhouse Lab · Claude`.
+- **Pessoas:** quem entra no Lab fica em `identities` (sem tenant). No primeiro uso de cada tenant, a pessoa é criada nele com o **mesmo id do mini-ID**; se já havia alguém com o mesmo e-mail, a identidade é ligada a essa pessoa.
+- **Só entra token do cliente do Lab** (`AUTH_CLIENT_ID` e `AUTH_AUDIENCE` no `wrangler.jsonc`). Tokens de outros apps do mini-ID são recusados.
 - **Autoridade:** tabela `operators` no D1. `role`: `owner` / `editor` (lê e escreve) ou `viewer` (só lê). `tenants`: `*` ou slugs separados por vírgula. `default_tenant`: opcional.
 
 ```sql
--- dar acesso (o id é o do usuário no Supabase; o MCP mostra o id quando recusa alguém)
+-- quem já entrou, com papel e tenants
+SELECT * FROM v_identities;
+-- dar acesso (o id é o "mini-ID" da pessoa: aparece em v_identities e em id.danpowerhouse.com/account)
 INSERT INTO operators (supabase_user_id, label, role) VALUES ('<uuid>', 'Nome', 'editor');
 -- tirar acesso
 UPDATE operators SET revoked_at = datetime('now') WHERE supabase_user_id = '<uuid>';
@@ -146,4 +149,4 @@ UPDATE operators SET revoked_at = datetime('now') WHERE supabase_user_id = '<uui
 
 **Ferramentas:** `lab_overview`, `search`, `get_entity`, `register` (onboarding pelos workflows de sistema), `update_entity`, `relate`, `save_workflow` (só `operation` e `personal`), `run_workflow`, `emit_event`. Toda escrita vai para o log assinado como `mcp:<id do usuário>`.
 
-**Ligar no Claude:** Configurações → Conectores → Adicionar conector personalizado → URL `https://lab.danpowerhouse.com/mcp` → em configurações avançadas, *OAuth Client ID* = o client_id do cliente "Claude — Powerhouse Lab" no Supabase.
+**Ligar no Claude:** Configurações → Conectores → Adicionar conector personalizado → URL `https://lab.danpowerhouse.com/mcp` → em configurações avançadas, *OAuth Client ID* = `16d633b2-19ac-4e27-94ea-c3f576e74be5`.

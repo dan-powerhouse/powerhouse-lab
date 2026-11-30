@@ -54,7 +54,20 @@ function keySet(env: Env) {
   return jwks.set;
 }
 
-async function authenticate(req: Request, env: Env): Promise<{ operator: Operator; sub: string } | Response> {
+type Who = { sub: string; email: string | null; name: string | null };
+
+/** Quem entrou no Lab (centrado no usuário, sem tenant). Grava no máximo a cada 5 min ou se mudou e-mail/nome. */
+async function recordIdentity(env: Env, who: Who) {
+  await env.DB.prepare(
+    `INSERT INTO identities (user_id, email, name) VALUES (?, ?, ?)
+     ON CONFLICT (user_id) DO UPDATE SET email = excluded.email, name = excluded.name,
+       last_seen_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+     WHERE identities.email IS NOT excluded.email OR identities.name IS NOT excluded.name
+        OR identities.last_seen_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-5 minutes')`,
+  ).bind(who.sub, who.email, who.name).run();
+}
+
+async function authenticate(req: Request, env: Env): Promise<{ operator: Operator; who: Who } | Response> {
   const token = /^Bearer\s+([\w-]+\.[\w-]+\.[\w-]+)$/i.exec(req.headers.get("authorization") ?? "")?.[1];
   if (!token || !env.AUTH_CLIENT_ID) return unauthorized(env);
   let claims: Record<string, unknown>;
@@ -77,11 +90,15 @@ async function authenticate(req: Request, env: Env): Promise<{ operator: Operato
   ) {
     return unauthorized(env);
   }
+  const meta = (claims.user_metadata ?? {}) as Record<string, unknown>;
+  const name = [meta.full_name, meta.name, meta.display_name].find((v): v is string => typeof v === "string" && v.trim() !== "") ?? null;
+  const who: Who = { sub: claims.sub, email: typeof claims.email === "string" ? claims.email : null, name };
+  await recordIdentity(env, who);
   const operator = await env.DB.prepare(
     "SELECT supabase_user_id, label, role, tenants, default_tenant FROM operators WHERE supabase_user_id = ? AND revoked_at IS NULL",
   ).bind(claims.sub).first<Operator>();
   if (!operator) return json({ error: "NOT_AN_OPERATOR", supabase_user_id: claims.sub }, 403);
-  return { operator, sub: claims.sub };
+  return { operator, who };
 }
 
 // ---------------------------------------------------------------- vocabulário de erros
@@ -136,7 +153,8 @@ const REGISTERABLE = ["person", "agent", "machine", "object", "app"] as const;
 
 // ---------------------------------------------------------------- servidor
 
-function buildServer(env: Env, operator: Operator, sub: string) {
+function buildServer(env: Env, operator: Operator, who: Who) {
+  const sub = who.sub;
   const actor = `mcp:${sub}`;
   const canWrite = operator.role !== "viewer";
   const allowed = (slug: string) => operator.tenants.trim() === "*" || operator.tenants.split(",").map((s) => s.trim()).includes(slug);
@@ -157,7 +175,25 @@ function buildServer(env: Env, operator: Operator, sub: string) {
     if (!t) throw new ToolFailure("TENANT_NOT_FOUND", slug);
     if (!allowed(t.slug)) throw new ToolFailure("TENANT_FORBIDDEN", t.slug);
     if (t.status !== "active") throw new ToolFailure("TENANT_INACTIVE", t.status);
+    await ensurePresence(t);
     return t;
+  }
+
+  /** A pessoa do operador existe em cada tenant que ele usa, com o mesmo id do mini-ID. */
+  async function ensurePresence(t: Tenant) {
+    try {
+      const seen = await env.DB.prepare("SELECT email, name FROM identity_tenants WHERE user_id = ? AND tenant_id = ?")
+        .bind(sub, t.id).first<{ email: string | null; name: string | null }>();
+      if (seen && seen.email === who.email && seen.name === who.name) return;
+      const r = await tenantStub(env, t.id).syncIdentityPerson({ id: sub, email: who.email, name: who.name, event: seen ? "updated" : "created" });
+      await env.DB.prepare(
+        `INSERT INTO identity_tenants (user_id, tenant_id, entity_id, email, name) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (user_id, tenant_id) DO UPDATE SET entity_id = excluded.entity_id, email = excluded.email,
+           name = excluded.name, synced_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
+      ).bind(sub, t.id, r.entity.id, who.email, who.name).run();
+    } catch (err) {
+      console.error("presença da identidade no tenant falhou", t.slug, err);
+    }
   }
 
   const requireWrite = () => { if (!canWrite) throw new ToolFailure("READ_ONLY"); };
@@ -226,7 +262,7 @@ function buildServer(env: Env, operator: Operator, sub: string) {
         waiting: runs.filter((r: any) => r.status === "waiting").map((r: any) => r.id),
       };
     }
-    return { operator: { role: operator.role, label: operator.label }, tenants, focus };
+    return { you: { mini_id: sub, email: who.email, role: operator.role }, tenants, focus };
   });
 
   // 2. Busca -------------------------------------------------------------
@@ -397,7 +433,7 @@ export async function handleMcp(req: Request, env: Env): Promise<Response> {
   const body = await req.arrayBuffer();
   if (body.byteLength > MAX_BYTES) return json({ error: "PAYLOAD_TOO_LARGE" }, 413);
   const forwarded = new Request(req.url, { method: "POST", headers: req.headers, body });
-  const handler = createMcpHandler(() => buildServer(env, auth.operator, auth.sub));
+  const handler = createMcpHandler(() => buildServer(env, auth.operator, auth.who));
   try {
     return await handler.fetch(forwarded);
   } finally {
