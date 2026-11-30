@@ -1,0 +1,129 @@
+# Powerhouse Lab — Registry multitenant na Cloudflare
+
+Registry de **Pessoas, Agentes, Máquinas, Objetos, Apps e Workflows**, um tenant isolado por Durable Object.
+Não tem painel próprio: **o painel da Cloudflare é o painel admin.**
+
+| Peça | Produto Cloudflare | Para quê |
+|---|---|---|
+| `powerhouse-lab-control` | **D1** | tenants, diretório global, catálogos, **fila de comandos do admin** |
+| `TenantDO` | **Durable Object com SQLite** | um banco isolado por tenant: entidades, relações, workflows, execuções, log assinado |
+| `powerhouse-lab-blobs` | **R2** | arquivos das entidades, snapshots, saídas de workflows |
+| `powerhouse-lab-provision-tenant` | **Workflows** | workflow de sistema que cria um tenant do zero |
+| `powerhouse-lab-automation` | **Workflows** | motor que executa qualquer workflow declarado em JSON |
+| cron `* * * * *` | **Cron Triggers** | executa o que você escreve na tabela `admin_commands` |
+
+## Os 4 tipos de workflow (`scope`)
+
+| scope | Nome | De onde vem |
+|---|---|---|
+| `system` | Workflows de sistema | tabela `system_workflows` no D1; entram em todo tenant (onboarding de cada tipo, offboarding) |
+| `capability` | Capacidades do tenant | tabela `capabilities` no D1; `is_default = 1` entra sozinho, o resto via `grant_capability` |
+| `operation` | Funcionamento do tenant | criado por tenant (ex.: fechamento mensal agendado) |
+| `personal` | Workflows pessoais | criado por tenant, **obrigatoriamente com dono que é uma pessoa** |
+
+Sistema e capacidade só mudam pelo catálogo no D1: o tenant não consegue sobrescrever.
+
+---
+
+## Deploy (só com mouse, sem terminal)
+
+1. **GitHub** → New repository (ex.: `powerhouse-lab`) → na página do repositório vazio, clique em **uploading an existing file** → arraste **o conteúdo** desta pasta (as pastas `src`, `migrations` e os arquivos soltos) → Commit.
+2. **Painel da Cloudflare** → **Workers & Pages** → **Create** → **Import a repository** → escolha o repositório → **Deploy**. Pode deixar os comandos como estão (`npx wrangler deploy`).
+3. Pronto. O Lab fica em **https://lab.danpowerhouse.com** (e também no endereço workers.dev). O deploy cria o D1 `powerhouse-lab-control` e o bucket R2 `powerhouse-lab-blobs`. O Worker cria as tabelas sozinho na primeira execução.
+4. (Opcional, só para a API HTTP de admin) Worker `powerhouse-lab` → **Settings → Variables and Secrets → Add** → tipo *Secret*, nome `ADMIN_TOKEN`, valor: uma senha longa.
+
+**Se o primeiro deploy reclamar do D1 ou do R2:** crie à mão no painel um banco D1 chamado `powerhouse-lab-control` e um bucket R2 chamado `powerhouse-lab-blobs`. Depois, no GitHub, edite `wrangler.jsonc` e adicione `"database_id": "<id que aparece na página do D1>"` dentro do bloco do D1. O deploy roda de novo sozinho a cada commit.
+
+---
+
+## Administrar pelo painel
+
+**Workers & Pages → D1 → powerhouse-lab-control → Console.** Cada comando é uma linha nesta tabela; o Worker executa em até 1 minuto e escreve o resultado na mesma linha.
+
+```sql
+-- Criar tenant (o dono vira uma Pessoa pelo workflow onboard-person)
+INSERT INTO admin_commands (command, args) VALUES
+('provision_tenant', '{"slug":"acme","name":"Acme Ltda","owner_email":"dono@acme.com","owner_name":"Dono"}');
+
+-- Ver o resultado de tudo
+SELECT id, command, status, result FROM admin_commands ORDER BY id DESC;
+
+-- Ver os tenants com contagem por tipo
+SELECT * FROM v_tenant_overview;
+
+-- Buscar qualquer entidade de qualquer tenant
+SELECT * FROM directory WHERE name LIKE '%servidor%';
+```
+
+Cadastros (rodam os workflows de sistema):
+
+```sql
+INSERT INTO admin_commands (command, args) VALUES
+('onboard', '{"tenant":"acme","kind":"agent","input":{"name":"Assistente","slug":"assistente","agent_type":"llm","model":"llama","owner_id":"per_..."}}');
+-- kind: person | agent | machine | object | app
+-- campos do input: veja a definição em  SELECT definition FROM system_workflows;
+```
+
+Capacidades, workflows e eventos:
+
+```sql
+INSERT INTO admin_commands (command, args) VALUES ('grant_capability',  '{"tenant":"acme","capability":"inventario-de-maquinas"}');
+INSERT INTO admin_commands (command, args) VALUES ('revoke_capability', '{"tenant":"acme","capability":"inventario-de-maquinas"}');
+INSERT INTO admin_commands (command, args) VALUES ('run_workflow',      '{"tenant":"acme","workflow":"aprovacao-de-cadastro","input":{"entity_id":"agt_..."}}');
+INSERT INTO admin_commands (command, args) VALUES ('emit_event',        '{"tenant":"acme","type":"approval.granted.agt_...","payload":{"by":"per_..."}}');
+INSERT INTO admin_commands (command, args) VALUES ('snapshot_tenant',   '{"tenant":"acme"}');
+INSERT INTO admin_commands (command, args) VALUES ('suspend_tenant',     '{"tenant":"acme"}');
+INSERT INTO admin_commands (command, args) VALUES ('resume_tenant',      '{"tenant":"acme"}');
+INSERT INTO admin_commands (command, args) VALUES ('issue_token',        '{"tenant":"acme","label":"meu-app"}');
+-- issue_token: copie o token do result e depois apague: UPDATE admin_commands SET result = NULL WHERE id = <id>;
+-- revogar:  UPDATE api_tokens SET revoked_at = datetime('now') WHERE label = 'meu-app';
+```
+
+Workflow de funcionamento (agendado) e workflow pessoal:
+
+```sql
+INSERT INTO admin_commands (command, args) VALUES ('upsert_workflow', '{"tenant":"acme",
+ "slug":"fechamento","name":"Fechamento mensal","scope":"operation",
+ "trigger_type":"schedule","schedule_every_seconds":2592000,
+ "definition":{"steps":[{"id":"copia","do":"snapshot"}]}}');
+
+INSERT INTO admin_commands (command, args) VALUES ('upsert_workflow', '{"tenant":"acme",
+ "slug":"minhas-notas","name":"Minhas notas","scope":"personal","owner_id":"per_...",
+ "definition":{"steps":[{"id":"nota","do":"blob.put","with":{"key":"notas/{{run.id}}.txt","content":"{{input.texto}}"}}]}}');
+```
+
+Nova capacidade ou novo workflow de sistema para **todos**: insira em `capabilities` / `system_workflows` no mesmo console (mesmo formato das sementes no fim de `migrations/0001_control_plane.sql`).
+
+### Onde ver cada coisa no painel
+
+- **Execuções passo a passo, com retry e erro de cada passo:** Workers & Pages → **Workflows** → `powerhouse-lab-provision-tenant` / `powerhouse-lab-automation`.
+- **Arquivos, snapshots e manifesto de cada tenant:** **R2** → `powerhouse-lab-blobs` → `tenants/<id>/`.
+- **Logs do Worker:** Worker `powerhouse-lab` → **Observability**.
+- **Dados completos de um tenant:** rode `snapshot_tenant` e abra o JSON no R2.
+
+---
+
+## Formato de um workflow
+
+```json
+{ "steps": [
+  { "id": "pessoa", "do": "entity.upsert", "with": { "kind": "person", "name": "{{input.name}}" } },
+  { "id": "ligar",  "if": "{{input.owner_id}}", "do": "relation.create",
+    "with": { "from": "{{steps.pessoa.id}}", "predicate": "responde_a", "to": "{{input.owner_id}}" } },
+  { "id": "espera", "do": "wait_for_event", "with": { "type": "aprovado.{{steps.pessoa.id}}", "timeout": "3 days" } }
+]}
+```
+
+Ações: `entity.upsert` · `entity.archive` · `relation.create` · `emit` · `workflow.run` · `snapshot` · `blob.put` · `http` · `sleep` · `wait_for_event`.
+Variáveis: `{{input.x}}`, `{{steps.<id>.campo}}`, `{{tenant.id}}`, `{{run.id}}`. Um workflow com `trigger_type: "event"` recebe `{{input.event.type}}` e `{{input.event.payload...}}`.
+Cada passo vira um passo durável do Cloudflare Workflows (3 tentativas com espera crescente por padrão).
+
+## API HTTP (opcional)
+
+Admin (`Authorization: Bearer <ADMIN_TOKEN>`): `GET /admin/tenants` · `GET /admin/directory?kind=&q=` · `POST /admin/commands {"command","args"}`.
+
+Tenant (`Authorization: Bearer <token do tenant>`), base `/t/<slug>`:
+`GET|POST /entities` · `GET|PATCH|DELETE /entities/<id>` · `PUT|GET /entities/<id>/blob` · `POST /relations` · `DELETE /relations/<id>` ·
+`POST /onboard/<kind>` · `GET|POST /workflows` · `POST /workflows/<slug>/run` · `GET /runs` · `POST /events/<type>` · `GET /log` · `GET /log/verify`.
+
+`/log/verify` recalcula a cadeia de hashes do log do tenant e diz se algo foi adulterado.

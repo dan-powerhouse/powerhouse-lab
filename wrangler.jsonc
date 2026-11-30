@@ -1,0 +1,38 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "powerhouse-lab",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "observability": { "enabled": true },
+
+  // Endereço público. O deploy cria o DNS e o certificado (danpowerhouse.com precisa estar nesta mesma conta).
+  "routes": [{ "pattern": "lab.danpowerhouse.com", "custom_domain": true }],
+
+  // Os .sql entram no bundle como texto (o Worker aplica o schema sozinho).
+  "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
+
+  // D1 = plano de controle. O database_id entra quando o banco for criado na conta certa.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "powerhouse-lab-control", "migrations_dir": "migrations" }
+  ],
+
+  // R2 = arquivos das entidades, snapshots e saídas de workflows.
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "powerhouse-lab-blobs" }],
+
+  // Durable Object com SQLite = um banco isolado por tenant.
+  "durable_objects": {
+    "bindings": [{ "name": "TENANT", "class_name": "TenantDO" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TenantDO"] }],
+
+  // Cloudflare Workflows = execução durável, passo a passo, com retry.
+  "workflows": [
+    { "name": "powerhouse-lab-provision-tenant", "binding": "PROVISION", "class_name": "ProvisionTenantWorkflow" },
+    { "name": "powerhouse-lab-automation", "binding": "AUTOMATION", "class_name": "AutomationWorkflow" }
+  ],
+
+  // Cron = lê a fila admin_commands do D1 a cada minuto.
+  "triggers": { "crons": ["* * * * *"] }
+}

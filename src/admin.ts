@@ -1,0 +1,133 @@
+import {
+  COMMANDS, type CatalogRow, type Env, HttpError, SLUG_RE, type Tenant,
+  cleanError, json, newToken, sha256, tenantStub,
+} from "./util";
+
+const ONBOARD_KINDS = ["person", "agent", "machine", "object", "app"];
+
+export async function findTenant(env: Env, ref: string): Promise<Tenant> {
+  if (!ref) throw new HttpError(400, "informe o tenant (slug ou id)");
+  const t = await env.DB.prepare("SELECT id, slug, name, status FROM tenants WHERE slug = ? OR id = ?").bind(ref, ref).first<Tenant>();
+  if (!t) throw new HttpError(404, `tenant não encontrado: ${ref}`);
+  return t;
+}
+
+/** Todos os comandos do admin. Os mesmos rodam pelo console do D1 ou por HTTP. */
+export async function runCommand(env: Env, command: string, a: Record<string, any>): Promise<unknown> {
+  if (command === "provision_tenant") {
+    if (!SLUG_RE.test(a.slug ?? "") || !a.name)
+      throw new HttpError(400, "provision_tenant precisa de slug (a-z, 0-9, hífen) e name");
+    const inst = await env.PROVISION.create({
+      id: `provision-${a.slug}-${Date.now()}`,
+      params: { slug: a.slug, name: a.name, owner_email: a.owner_email, owner_name: a.owner_name },
+    });
+    return { workflow_instance: inst.id, ver: "Workers & Pages → Workflows → powerhouse-lab-provision-tenant" };
+  }
+
+  const t = await findTenant(env, a.tenant);
+  const stub = tenantStub(env, t.id);
+
+  switch (command) {
+    case "suspend_tenant":
+    case "resume_tenant": {
+      const status = command === "suspend_tenant" ? "suspended" : "active";
+      await env.DB.prepare("UPDATE tenants SET status = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?")
+        .bind(status, t.id).run();
+      return { tenant: t.slug, status };
+    }
+    case "grant_capability": {
+      const cap = await env.DB.prepare("SELECT * FROM capabilities WHERE slug = ?").bind(a.capability).first<CatalogRow>();
+      if (!cap) throw new HttpError(404, `capacidade não existe no catálogo: ${a.capability}`);
+      await env.DB.prepare(
+        `INSERT INTO tenant_capabilities (tenant_id, capability_slug) VALUES (?, ?)
+         ON CONFLICT (tenant_id, capability_slug) DO UPDATE SET revoked_at = NULL`,
+      ).bind(t.id, cap.slug).run();
+      const wf = await stub.installFromCatalog(cap, "capability");
+      return { tenant: t.slug, capability: cap.slug, workflow_id: wf.id };
+    }
+    case "revoke_capability": {
+      await env.DB.prepare(
+        "UPDATE tenant_capabilities SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE tenant_id = ? AND capability_slug = ?",
+      ).bind(t.id, a.capability).run();
+      return stub.disableWorkflow(a.capability, "admin");
+    }
+    case "onboard": {
+      if (!ONBOARD_KINDS.includes(a.kind)) throw new HttpError(400, `kind: ${ONBOARD_KINDS.join(", ")}`);
+      return stub.startRun(`onboard-${a.kind}`, a.input ?? {}, "admin");
+    }
+    case "upsert_workflow": {
+      const { tenant: _t, ...wf } = a;
+      const r = await stub.upsertWorkflow(wf as any, { trusted: false }, "admin");
+      return { id: r.id, slug: r.slug, scope: r.scope };
+    }
+    case "run_workflow":
+      return stub.startRun(a.workflow, a.input ?? {}, "admin");
+    case "emit_event":
+      return stub.emit(a.type, a.payload ?? {}, "admin");
+    case "snapshot_tenant":
+      return stub.snapshot("admin");
+    case "issue_token": {
+      const token = newToken();
+      await env.DB.prepare("INSERT INTO api_tokens (token_hash, tenant_id, label) VALUES (?, ?, ?)")
+        .bind(sha256(token), t.id, a.label ?? null).run();
+      return { tenant: t.slug, token, aviso: "Copie agora. Depois apague: UPDATE admin_commands SET result = NULL WHERE id = <este id>" };
+    }
+    default:
+      throw new HttpError(400, `comando desconhecido: ${command} (use ${COMMANDS.join(", ")})`);
+  }
+}
+
+async function execute(env: Env, id: number, command: string, args: string) {
+  let status = "done";
+  let result: unknown;
+  try {
+    result = await runCommand(env, command, JSON.parse(args || "{}"));
+  } catch (err) {
+    status = "error";
+    result = { error: cleanError(err) };
+  }
+  await env.DB.prepare("UPDATE admin_commands SET status = ?, result = ?, processed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?")
+    .bind(status, JSON.stringify(result ?? null), id).run();
+  return { id, command, status, result };
+}
+
+/** Cron (a cada minuto): executa as linhas 'pending' da tabela admin_commands. */
+export async function processPending(env: Env) {
+  const { results } = await env.DB.prepare(
+    "SELECT id, command, args FROM admin_commands WHERE status = 'pending' ORDER BY id LIMIT 25",
+  ).all<{ id: number; command: string; args: string }>();
+  for (const c of results) {
+    const claim = await env.DB.prepare("UPDATE admin_commands SET status = 'running' WHERE id = ? AND status = 'pending'").bind(c.id).run();
+    if (!claim.meta.changes) continue;
+    await execute(env, c.id, c.command, c.args);
+  }
+}
+
+export async function adminRoutes(req: Request, env: Env, p: string[], url: URL): Promise<Response> {
+  const [a] = p;
+  const read = env.DB.withSession("first-unconstrained");
+
+  if (a === "tenants" && req.method === "GET") {
+    const { results } = await read.prepare("SELECT * FROM v_tenant_overview ORDER BY created_at DESC").all();
+    return json(results);
+  }
+  if (a === "directory" && req.method === "GET") {
+    const kind = url.searchParams.get("kind");
+    const q = url.searchParams.get("q");
+    const { results } = await read.prepare(
+      `SELECT t.slug AS tenant, d.* FROM directory d JOIN tenants t ON t.id = d.tenant_id
+       WHERE (?1 IS NULL OR d.kind = ?1) AND (?2 IS NULL OR d.name LIKE '%' || ?2 || '%')
+       ORDER BY d.updated_at DESC LIMIT 200`,
+    ).bind(kind, q).all();
+    return json(results);
+  }
+  if (a === "commands" && req.method === "POST") {
+    const { command, args } = (await req.json()) as { command: string; args?: unknown };
+    if (!(COMMANDS as readonly string[]).includes(command)) throw new HttpError(400, `use um destes comandos: ${COMMANDS.join(", ")}`);
+    const argsJson = JSON.stringify(args ?? {});
+    const row = await env.DB.prepare("INSERT INTO admin_commands (command, args, status) VALUES (?, ?, 'running') RETURNING id")
+      .bind(command, argsJson).first<{ id: number }>();
+    return json(await execute(env, row!.id, command, argsJson));
+  }
+  throw new HttpError(404, "rotas admin: GET /admin/tenants · GET /admin/directory?kind=&q= · POST /admin/commands");
+}
