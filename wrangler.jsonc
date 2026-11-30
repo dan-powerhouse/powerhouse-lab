@@ -10,6 +10,14 @@
   // Endereço público. O deploy cria o DNS e o certificado (danpowerhouse.com precisa estar nesta mesma conta).
   "routes": [{ "pattern": "lab.danpowerhouse.com", "custom_domain": true }],
 
+  // MCP: login pelo Supabase Auth (OAuth 2.1). AUTH_CLIENT_ID vazio = o MCP recusa todo token.
+  "vars": {
+    "MCP_RESOURCE_URL": "https://lab.danpowerhouse.com/mcp",
+    "AUTH_ISSUER": "https://yhxvckavuwghgzbqrcxm.supabase.co/auth/v1",
+    "AUTH_AUDIENCE": "authenticated",
+    "AUTH_CLIENT_ID": ""
+  },
+
   // Os .sql entram no bundle como texto (o Worker aplica o schema sozinho).
   "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
 

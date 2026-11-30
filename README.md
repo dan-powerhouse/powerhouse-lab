@@ -127,3 +127,23 @@ Tenant (`Authorization: Bearer <token do tenant>`), base `/t/<slug>`:
 `POST /onboard/<kind>` · `GET|POST /workflows` · `POST /workflows/<slug>/run` · `GET /runs` · `POST /events/<type>` · `GET /log` · `GET /log/verify`.
 
 `/log/verify` recalcula a cadeia de hashes do log do tenant e diz se algo foi adulterado.
+
+---
+
+## MCP para o Claude (`https://lab.danpowerhouse.com/mcp`)
+
+- **Protocolo:** MCP 2026-07-28 stateless (também atende clientes 2025). Cada chamada acorda o Worker e o Durable Object do tenant; nada fica ligado.
+- **Identidade:** Supabase Auth do projeto `mini-system` (OAuth 2.1), usado só como identidade. O Lab confere o token com as chaves públicas do Supabase, sem chamar o Supabase.
+- **Só entra token do cliente do Lab** (`AUTH_CLIENT_ID` no `wrangler.jsonc`). Tokens de outros clientes (ex.: o MCP do mini system) são recusados. Com `AUTH_CLIENT_ID` vazio, o MCP recusa tudo.
+- **Autoridade:** tabela `operators` no D1. `role`: `owner` / `editor` (lê e escreve) ou `viewer` (só lê). `tenants`: `*` ou slugs separados por vírgula. `default_tenant`: opcional.
+
+```sql
+-- dar acesso (o id é o do usuário no Supabase; o MCP mostra o id quando recusa alguém)
+INSERT INTO operators (supabase_user_id, label, role) VALUES ('<uuid>', 'Nome', 'editor');
+-- tirar acesso
+UPDATE operators SET revoked_at = datetime('now') WHERE supabase_user_id = '<uuid>';
+```
+
+**Ferramentas:** `lab_overview`, `search`, `get_entity`, `register` (onboarding pelos workflows de sistema), `update_entity`, `relate`, `save_workflow` (só `operation` e `personal`), `run_workflow`, `emit_event`. Toda escrita vai para o log assinado como `mcp:<id do usuário>`.
+
+**Ligar no Claude:** Configurações → Conectores → Adicionar conector personalizado → URL `https://lab.danpowerhouse.com/mcp` → em configurações avançadas, *OAuth Client ID* = o client_id do cliente "Claude — Powerhouse Lab" no Supabase.

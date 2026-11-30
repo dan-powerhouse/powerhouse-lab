@@ -1,4 +1,5 @@
 import { adminRoutes, findTenant, processPending } from "./admin";
+import { handleMcp, protectedResourceMetadata } from "./mcp";
 import { TenantDO } from "./tenant";
 import { AutomationWorkflow, ProvisionTenantWorkflow } from "./workflows";
 import { type Env, HttpError, type Tenant, ensureControlPlane, errorResponse, json, sha256, tenantStub } from "./util";
@@ -26,6 +27,12 @@ const isAdmin = (req: Request, env: Env) => !!env.ADMIN_TOKEN && sha256(bearer(r
 async function route(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   const p = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+
+  // MCP (login pelo Supabase; autoridade na tabela operators)
+  if (url.pathname === "/mcp") return handleMcp(req, env);
+  if (url.pathname.startsWith("/.well-known/oauth-protected-resource") && req.method === "GET") {
+    return protectedResourceMetadata(env);
+  }
 
   if (p.length === 0) {
     return json({

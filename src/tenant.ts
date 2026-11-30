@@ -407,6 +407,15 @@ export class TenantDO extends DurableObject<Env> {
     return true;
   }
 
+  async getRun(runId: string) {
+    const r = this.one(
+      "SELECT r.*, e.slug AS workflow_slug FROM runs r JOIN entities e ON e.id = r.workflow_id WHERE r.id = ?",
+      runId,
+    );
+    if (!r) throw new HttpError(404, `execução não encontrada: ${runId}`);
+    return out(r)!;
+  }
+
   async listRuns(limit: string | number = 50) {
     return this.q(
       `SELECT r.*, e.slug AS workflow_slug FROM runs r JOIN entities e ON e.id = r.workflow_id

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import controlSql from "../migrations/0001_control_plane.sql";
+import operatorsSql from "../migrations/0002_operators.sql";
 import type { TenantDO } from "./tenant";
 
 export interface Env {
@@ -9,6 +10,16 @@ export interface Env {
   PROVISION: Workflow;
   AUTOMATION: Workflow;
   ADMIN_TOKEN?: string;
+  /** MCP: endereço público do endpoint (tem que ser igual ao que se cola no Claude). */
+  MCP_RESOURCE_URL: string;
+  /** MCP: emissor dos tokens (Supabase Auth do projeto). */
+  AUTH_ISSUER: string;
+  /** MCP: client_id do cliente OAuth "Claude — Powerhouse Lab" no Supabase. Vazio = MCP recusa tudo. */
+  AUTH_CLIENT_ID?: string;
+  /** MCP: audiência esperada (padrão do Supabase: "authenticated"). */
+  AUTH_AUDIENCE?: string;
+  /** MCP: só para teste local; em produção usa <AUTH_ISSUER>/.well-known/jwks.json. */
+  AUTH_JWKS_URL?: string;
 }
 
 export const KINDS = ["person", "agent", "machine", "object", "app", "workflow"] as const;
@@ -79,7 +90,7 @@ export const tenantStub = (env: Env, tenantId: string) =>
 let controlPlane: Promise<void> | null = null;
 /** Aplica o schema do D1 uma vez por isolate (idempotente). */
 export function ensureControlPlane(env: Env): Promise<void> {
-  controlPlane ??= env.DB.batch(splitSql(controlSql).map((s) => env.DB.prepare(s)))
+  controlPlane ??= env.DB.batch([...splitSql(controlSql), ...splitSql(operatorsSql)].map((s) => env.DB.prepare(s)))
     .then(() => undefined)
     .catch((err) => {
       controlPlane = null;
