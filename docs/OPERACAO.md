@@ -41,6 +41,10 @@ Mesmo formato das sementes no fim de `migrations/0001_control_plane.sql`. Um ten
 
 ## Acessos
 
+O jeito normal de dar acesso é convidar pelo Claude: peça ao conector do Lab para convidar `pessoa@exemplo.pt` no tenant `X` com papel `editor` (ferramenta `invite`, só para `owner`). A pessoa recebe o e-mail do mini-ID, aceita, cria a passkey e entra já com o papel, limitado àquele tenant. Quem já é operador não tem o acesso alterado por um convite.
+
+Pelo console do D1:
+
 ```sql
 -- quem já entrou pelo mini-ID, papel e onde está
 SELECT * FROM v_identities;

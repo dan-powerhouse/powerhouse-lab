@@ -55,6 +55,12 @@ export const settled = (stub: ReturnType<typeof tenantStub>, runId: string, acce
 const keys = generateKeyPair("ES256", { extractable: true });
 let jwksMocked = false;
 
+/** mini-ID falso para /api/invite: o teste escolhe a resposta e lê as chamadas. */
+export const miniId: { calls: { authorization: string | null; body: any }[]; respond: (call: { body: any }) => Response } = {
+  calls: [],
+  respond: () => Response.json({ user_id: crypto.randomUUID(), status: "invited" }, { status: 201 }),
+};
+
 /** O MCP busca as chaves públicas em AUTH_JWKS_URL; o teste responde com a chave dele. */
 export async function mockJwks() {
   if (jwksMocked) return;
@@ -64,6 +70,12 @@ export async function mockJwks() {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input: any, init?: any) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url === env.AUTH_JWKS_URL) return Response.json({ keys: [jwk] });
+    if (url === new URL("/api/invite", env.MINI_ID_URL).href) {
+      const req = new Request(input, init);
+      const call = { authorization: req.headers.get("authorization"), body: await req.json() };
+      miniId.calls.push(call);
+      return miniId.respond(call);
+    }
     return real(input, init);
   });
 }

@@ -79,7 +79,7 @@ Variáveis: `{{input.x}}`, `{{steps.<id>.campo}}`, `{{tenant.id}}`, `{{run.id}}`
 
 - `type`: texto livre até 100 caracteres. Para `wait_for_event` o tipo é normalizado (`eventKey`: tudo que não é letra, número, `_` ou `-` vira `_`).
 - `payload.entity_id` (se houver) liga o evento à entidade no log.
-- Eventos que o Lab emite: `<kind>.created`, `<kind>.updated`, `<kind>.archived`, `<kind>.onboarded`, `relation.created`, `relation.deleted`, `blob.stored`, `workflow.disabled`, `run.started`, `run.done`, `run.error`, `entity.offboarded`, `tenant.initialized`, `tenant.snapshot`, `tenant.provisioned`, `person.identity_created`, `person.identity_updated`, `person.identity_linked`, `approval.requested`.
+- Eventos que o Lab emite: `<kind>.created`, `<kind>.updated`, `<kind>.archived`, `<kind>.onboarded`, `relation.created`, `relation.deleted`, `blob.stored`, `workflow.disabled`, `run.started`, `run.done`, `run.error`, `entity.offboarded`, `tenant.initialized`, `tenant.snapshot`, `tenant.provisioned`, `person.identity_created`, `person.identity_updated`, `person.identity_linked`, `person.invited`, `approval.requested`.
 
 ## 4. API HTTP — Já construído
 
@@ -127,10 +127,11 @@ Tenant (`Authorization: Bearer <token do tenant ou ADMIN_TOKEN>`), base `/t/<slu
 | `save_workflow` | sim | só `operation` e `personal` |
 | `run_workflow` | sim | executa e espera até `wait_seconds` |
 | `run_status` | não | só para o card (invisível ao modelo) |
+| `invite` | sim (só `owner`) | convite pelo mini-ID, pessoa no tenant com o id do mini-ID e, opcional, acesso de operador só a este tenant |
 | `emit_event` | sim | `emit` |
 | `my_queue`, `answer_task`, `pulse`, `request` | — | A construir (Fase 2) |
 
-Erro de ferramenta: `isError: true` e texto JSON `{code, message, nextAction, detail}`. Códigos: `TENANT_REQUIRED`, `TENANT_NOT_FOUND`, `TENANT_FORBIDDEN`, `TENANT_INACTIVE`, `READ_ONLY`, `NOT_FOUND`, `INVALID`, `CONFLICT`, `INTERNAL`.
+Erro de ferramenta: `isError: true` e texto JSON `{code, message, nextAction, detail}`. Códigos: `TENANT_REQUIRED`, `TENANT_NOT_FOUND`, `TENANT_FORBIDDEN`, `TENANT_INACTIVE`, `READ_ONLY`, `OWNER_ONLY`, `INVITES_UNAVAILABLE`, `NOT_FOUND`, `INVALID`, `CONFLICT`, `INTERNAL`.
 
 ## 6. Comandos admin — Já construído
 

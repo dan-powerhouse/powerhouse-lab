@@ -29,6 +29,7 @@ As tabelas do D1 e de cada `TenantDO` são criadas pelo próprio Worker (`CREATE
 | Nome | Onde | Para quê |
 |---|---|---|
 | `ADMIN_TOKEN` | Worker → Settings → Variables and Secrets (tipo Secret) | API `/admin` e acesso admin a `/t/...`. Sem ele, `/admin` responde 503 e o console do D1 continua funcionando |
+| `LAB_INVITE_TOKEN` | Worker → Settings → Variables and Secrets (tipo Secret), **mesmo valor** no Worker `mini-identity` | Ferramenta `invite` do MCP. Sem ele, `invite` responde `INVITES_UNAVAILABLE` |
 
 Nada secreto vai no repositório. O `AUTH_CLIENT_ID` é público.
 
