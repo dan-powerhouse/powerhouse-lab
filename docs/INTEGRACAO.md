@@ -1,0 +1,64 @@
+# Integração
+
+## mini-ID (login) — Já construído
+
+O Lab é um servidor de recurso do mini-ID. Não chama o Supabase em cada pedido; confere o token sozinho.
+
+| Configuração (`wrangler.jsonc` → `vars`) | Valor |
+|---|---|
+| `MCP_RESOURCE_URL` | `https://lab.danpowerhouse.com/mcp` |
+| `AUTH_ISSUER` | `https://yhxvckavuwghgzbqrcxm.supabase.co/auth/v1` |
+| `AUTH_AUDIENCE` | `https://lab.danpowerhouse.com/mcp` |
+| `AUTH_CLIENT_ID` | Client ID do cliente "Powerhouse Lab · Claude" (vem do deploy do mini-ID) |
+| `AUTH_JWKS_URL` | Só em teste. Em produção: `<AUTH_ISSUER>/.well-known/jwks.json` |
+
+O token passa se: assinatura bate com o JWKS (ES256, RS256 ou EdDSA), `iss` e `aud` batem, `role = authenticated`, não é anônimo, `client_id` = `AUTH_CLIENT_ID`, tem `session_id` e `sub`.
+
+O cliente e a `audience` são criados pelo repo do mini-ID (`ops/deploy/config/oauth-clients.json`). Mudou a URL do MCP: mude lá e aqui juntos.
+
+## Conector no Claude — Já construído
+
+Configurações → Conectores → Adicionar conector personalizado:
+
+| Campo | Valor |
+|---|---|
+| URL | `https://lab.danpowerhouse.com/mcp` |
+| OAuth Client ID (avançado) | o mesmo `AUTH_CLIENT_ID` |
+
+Depois do primeiro login, a pessoa aparece em `v_identities`. Para usar as ferramentas, ela precisa de uma linha em `operators` (ver [OPERACAO.md](OPERACAO.md)).
+
+## Apps pela API HTTP — Já construído
+
+1. Gere um token do tenant: comando `issue_token` (ver [OPERACAO.md](OPERACAO.md)).
+2. Chame `https://lab.danpowerhouse.com/t/<slug>/...` com `Authorization: Bearer <token>`.
+3. Rotas e formatos: [CONTRATOS.md §4](CONTRATOS.md#4-api-http--já-construído).
+
+O token vale só para aquele tenant. Toda escrita vai para o log com `actor = api`.
+
+## Cards no Claude e no ChatGPT (MCP Apps) — Já construído
+
+As ferramentas `lab_overview`, `get_entity`, `register`, `update_entity`, `run_workflow` devolvem um card. A tela é única (`ui/app.ts`, `ui/style.css`), sem nada externo, servida como `ui://powerhouse-lab/card-<versão>.html`. Só usa o núcleo comum do padrão MCP Apps: não define `ui.domain` nem usa `window.openai`.
+
+| Card | Ferramentas | Conteúdo |
+|---|---|---|
+| Lab | `lab_overview` | tenant, contagem por tipo, aprovações pendentes, últimas execuções |
+| Entidade | `get_entity`, `register`, `update_entity` | campos por tipo, relações como atalhos |
+| Execução | `run_workflow`, `register` em espera | passos ao vivo, botão Aprovar |
+
+Assinatura do card: raio + **POWERHOUSE LAB** em vetor (`ui/brand/powerhouse-lab.svg`, gerado por `ui/brand/wordmark.py`), preto `#000000` no claro e `#F2F2F2` no escuro.
+
+## Queue (frontend humano) — A construir (Fases 3 e 4)
+
+| Item | Como vai ser |
+|---|---|
+| Repositório | Próprio, só frontend |
+| Lógica | Toda no Lab (despachante, fila, comunicador); a Queue só chama a API |
+| API | `/q/...` no Lab ([CONTRATOS.md §8](CONTRATOS.md#8-api-da-queue-e-membros--a-construir-fase-3)) |
+| Login | Cliente OAuth "Queue" no mini-ID |
+| Formato | Fila pessoal em cartões: aceitar, recusar, responder |
+
+## Novo tipo de passo — Já construído (mecanismo)
+
+1. Acrescente o nome em `ACTIONS` e o handler em `ACTION_HANDLERS` (`src/executor/passos.ts`).
+2. O handler recebe `{env, tenant, tenantId, actor}` e os argumentos já renderizados; o retorno vira `{{steps.<id>}}`.
+3. Escreva o teste e documente em [CONTRATOS.md §2](CONTRATOS.md#2-definição-de-workflow--já-construído).
