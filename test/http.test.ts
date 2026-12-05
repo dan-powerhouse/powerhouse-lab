@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
+import { createScheduledController } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import worker from "../src/index";
 import { ADMIN, admin, call, newTenant, uid, until } from "./helpers";
@@ -134,9 +134,7 @@ describe("rotas HTTP", () => {
     const { slug } = await newTenant("cron");
     const row = await env.DB.prepare("INSERT INTO admin_commands (command, args) VALUES ('snapshot_tenant', ?) RETURNING id")
       .bind(JSON.stringify({ tenant: slug })).first<{ id: number }>();
-    const ctx = createExecutionContext();
-    await worker.scheduled!(createScheduledController({ cron: "* * * * *" }), env as any, ctx);
-    await waitOnExecutionContext(ctx);
+    await worker.scheduled(createScheduledController({ cron: "* * * * *" }), env);
     const done = await env.DB.prepare("SELECT status, result FROM admin_commands WHERE id = ?").bind(row!.id).first<any>();
     expect(done.status).toBe("done");
     expect(JSON.parse(done.result).key).toContain("/snapshots/");

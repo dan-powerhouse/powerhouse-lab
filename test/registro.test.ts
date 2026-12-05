@@ -9,7 +9,7 @@ describe("registro de entidades (TenantDO)", () => {
     const { stub } = await newTenant();
     const prefixes: Record<string, string> = { person: "per", agent: "agt", machine: "mch", object: "obj", app: "app" };
     for (const [kind, p] of Object.entries(prefixes)) {
-      const e = await stub.upsertEntity({ kind, name: `X ${kind}` }, "teste");
+      const e = await stub.upsertEntity({ kind: kind as any, name: `X ${kind}` }, "teste");
       expect(e.id.startsWith(`${p}_`)).toBe(true);
       expect(e).toMatchObject({ kind, status: "active", version: 1, data: {} });
     }

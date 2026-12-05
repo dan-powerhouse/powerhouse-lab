@@ -5,9 +5,10 @@
   "scripts": {
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
-    "check": "tsc --noEmit && tsc -p ui",
+    "check": "tsc --noEmit && tsc -p ui && tsc -p test",
+    "test": "vitest run",
     "build:ui": "node ui/build.mjs",
-    "test": "vitest run"
+    "check:ui": "node ui/build.mjs && git diff --exit-code src/ui/view.gen.ts"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.10.3",
@@ -16,7 +17,7 @@
     "esbuild": "^0.28.2",
     "typescript": "^5.6.0",
     "vitest": "^4.1.12",
-    "wrangler": "^4.169.1"
+    "wrangler": "^4.171.0"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^2.1.0",
