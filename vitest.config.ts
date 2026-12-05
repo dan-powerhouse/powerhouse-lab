@@ -9,6 +9,7 @@ export default defineConfig({
         bindings: {
           ADMIN_TOKEN: "test-admin-token",
           AUTH_JWKS_URL: "https://jwks.test/keys",
+          LAB_INVITE_TOKEN: "test-lab-invite-token-0123456789abcdef",
         },
       },
     }),

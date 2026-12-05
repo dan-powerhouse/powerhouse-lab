@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
-import { call, mcp, mockJwks, newTenant, operator, rpcResult, token, tool, until } from "./helpers";
+import { call, mcp, miniId, mockJwks, newTenant, operator, rpcResult, token, tool, until } from "./helpers";
 
 beforeAll(mockJwks);
 
@@ -43,7 +43,7 @@ describe("MCP: ferramentas", () => {
     await operator(sub);
     const r = await rpcResult(await mcp(await token(sub), "tools/list"));
     expect(r.tools.map((t: any) => t.name)).toEqual([
-      "lab_overview", "search", "get_entity", "register", "update_entity", "relate", "save_workflow", "run_workflow", "run_status", "emit_event",
+      "lab_overview", "search", "get_entity", "register", "update_entity", "relate", "save_workflow", "run_workflow", "run_status", "invite", "emit_event",
     ]);
   });
 
@@ -123,5 +123,66 @@ describe("MCP: ferramentas", () => {
     expect(f.data).toMatchObject({ code: "TENANT_FORBIDDEN", detail: other.slug });
     const nf = await tool(tk, "search", { tenant: "nao-existe" });
     expect(nf.data.code).toBe("TENANT_NOT_FOUND");
+  });
+});
+
+describe("MCP: convite", () => {
+  it("só owner convida", async () => {
+    const { slug } = await newTenant("inv");
+    const sub = crypto.randomUUID();
+    await operator(sub, "editor", slug);
+    const r = await tool(await token(sub), "invite", { tenant: slug, email: "nova@x.pt" });
+    expect(r.data.code).toBe("OWNER_ONLY");
+  });
+
+  it("owner convida: mini-ID manda o e-mail, a pessoa entra no tenant e ganha acesso só a ele", async () => {
+    const { id: tid, slug, stub } = await newTenant("inv");
+    const sub = crypto.randomUUID();
+    await operator(sub, "owner", "*");
+    const newId = crypto.randomUUID();
+    miniId.calls = [];
+    miniId.respond = () => Response.json({ user_id: newId, status: "invited" }, { status: 201 });
+
+    const r = await tool(await token(sub), "invite", { tenant: slug, email: "Nova@X.pt", name: "Nova", role: "editor" });
+    expect(r.isError).toBe(false);
+    expect(r.data).toEqual({
+      tenant: slug,
+      person: { id: newId, email: "nova@x.pt", name: "Nova" },
+      invitation: "sent",
+      operator: { role: "editor", tenants: slug, revoked_at: null },
+    });
+    expect(miniId.calls).toEqual([{ authorization: `Bearer ${env.LAB_INVITE_TOKEN}`, body: { email: "nova@x.pt", invited_by: sub } }]);
+    const person = await stub.getEntity(newId);
+    expect(person).toMatchObject({ kind: "person", name: "Nova", data: { email: "nova@x.pt", identity: { provider: "mini-id", user_id: newId } } });
+    const link = await env.DB.prepare("SELECT entity_id FROM identity_tenants WHERE user_id = ? AND tenant_id = ?").bind(newId, tid).first<any>();
+    expect(link.entity_id).toBe(newId);
+    expect((await stub.events(20, newId)).map((e: any) => e.type)).toContain("person.invited");
+
+    // a pessoa entra depois pelo Claude: já é operadora do tenant e é a mesma pessoa
+    const ov = await tool(await token(newId, { email: "nova@x.pt" }), "lab_overview");
+    expect(ov.data.you).toMatchObject({ mini_id: newId, role: "editor" });
+    expect(ov.data.tenants.map((t: any) => t.slug)).toEqual([slug]);
+  });
+
+  it("conta existente: não manda outro e-mail e não muda o acesso que ela já tem", async () => {
+    const { slug } = await newTenant("inv");
+    const sub = crypto.randomUUID();
+    await operator(sub, "owner", "*");
+    const existing = crypto.randomUUID();
+    await operator(existing, "viewer", "outro-tenant");
+    miniId.respond = () => Response.json({ error: "ALREADY_EXISTS", user_id: existing }, { status: 409 });
+    const r = await tool(await token(sub), "invite", { tenant: slug, email: "ja@x.pt", role: "owner" });
+    expect(r.data.invitation).toBe("already_has_account");
+    expect(r.data.operator).toEqual({ role: "viewer", tenants: "outro-tenant", revoked_at: null });
+  });
+
+  it("mini-ID indisponível: erro claro e nada criado", async () => {
+    const { slug, stub } = await newTenant("inv");
+    const sub = crypto.randomUUID();
+    await operator(sub, "owner", "*");
+    miniId.respond = () => Response.json({ error: "INVITES_DISABLED" }, { status: 503 });
+    const r = await tool(await token(sub), "invite", { tenant: slug, email: "x@x.pt" });
+    expect(r.data).toMatchObject({ code: "INVITES_UNAVAILABLE", detail: "mini-ID respondeu 503 (INVITES_DISABLED)" });
+    expect((await stub.listEntities({ kind: "person", q: "x@x.pt" })).items).toHaveLength(0);
   });
 });

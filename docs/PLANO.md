@@ -10,8 +10,15 @@ Cada fase termina com código em produção, testes e docs atualizadas. Fase nov
 | Testes no runtime Workers (registro, espaços, motor, HTTP, MCP) | Já construído |
 | CI: typecheck, tela gerada, testes, audit, dry-run, gitleaks | Já construído |
 | Docs sem história: README, arquitetura, contratos, integração, deploy, desenvolvimento, operação, plano | Já construído |
-| Deploy e conferência em produção | A construir |
-| Apagar o D1 órfão `registry-control` | A construir |
+| Deploy e conferência em produção | Já construído |
+| Apagar o D1 órfão `registry-control` | Já construído |
+
+## Convite pelo Lab
+
+| Item | Estado |
+|---|---|
+| mini-ID só por convite (cadastro fechado, convite e bloqueio em `/admin`) | Já construído (repo do mini-ID) |
+| Ferramenta `invite` no MCP: convite pelo mini-ID, pessoa no tenant, acesso de operador opcional | Já construído |
 
 ## Fase 2 — Despachante e fila
 
