@@ -1,7 +1,17 @@
+// =====================================================================
+// POWERHOUSE LAB · ADMINISTRAÇÃO
+// Comandos do dono do Lab. Rodam por HTTP (/admin, com ADMIN_TOKEN) ou pelo
+// console do D1: uma linha 'pending' em admin_commands é executada pelo cron.
+// =====================================================================
 import {
-  COMMANDS, type CatalogRow, type Env, HttpError, SLUG_RE, type Tenant,
+  type CatalogRow, type Env, HttpError, SLUG_RE, type Tenant,
   cleanError, json, newToken, sha256, tenantStub,
-} from "./util";
+} from "../shared/util";
+
+export const COMMANDS = [
+  "provision_tenant", "suspend_tenant", "resume_tenant", "grant_capability", "revoke_capability",
+  "onboard", "upsert_workflow", "run_workflow", "emit_event", "snapshot_tenant", "issue_token",
+] as const;
 
 const ONBOARD_KINDS = ["person", "agent", "machine", "object", "app"];
 

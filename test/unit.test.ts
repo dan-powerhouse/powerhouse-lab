@@ -57,3 +57,20 @@ describe("utilitários", () => {
     ]);
   });
 });
+
+describe("contratos internos", () => {
+  it("cada ação tem handler; sleep e wait_for_event são do motor", async () => {
+    const { ACTION_HANDLERS, CONTROL_STEPS } = await import("./src");
+    expect([...Object.keys(ACTION_HANDLERS), ...CONTROL_STEPS].sort()).toEqual([...ACTIONS].sort());
+  });
+
+  it("superfície RPC do TenantDO não muda", async () => {
+    const { TenantDO } = await import("../src/index");
+    const methods = Object.getOwnPropertyNames(TenantDO.prototype).filter((m) => m !== "constructor").sort();
+    expect(methods).toEqual([
+      "alarm", "archiveEntity", "disableWorkflow", "emit", "events", "finishRun", "getEntity", "getRun", "getWorkflow",
+      "init", "installFromCatalog", "listEntities", "listRuns", "listWorkflows", "registerWait", "relate", "setBlob",
+      "snapshot", "startRun", "syncIdentityPerson", "unrelate", "upsertEntity", "upsertWorkflow", "verifyLog", "waitsOf",
+    ]);
+  });
+});

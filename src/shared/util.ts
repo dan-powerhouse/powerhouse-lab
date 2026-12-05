@@ -1,8 +1,13 @@
+// =====================================================================
+// POWERHOUSE LAB · COMPARTILHADO
+// Ambiente, erros, ids, respostas HTTP e o plano de controle (D1).
+// Vocabulários de cada módulo ficam no próprio módulo.
+// =====================================================================
 import { createHash, randomBytes } from "node:crypto";
-import controlSql from "../migrations/0001_control_plane.sql";
-import operatorsSql from "../migrations/0002_operators.sql";
-import identitiesSql from "../migrations/0003_identities.sql";
-import type { TenantDO } from "./tenant";
+import controlSql from "../../migrations/0001_control_plane.sql";
+import operatorsSql from "../../migrations/0002_operators.sql";
+import identitiesSql from "../../migrations/0003_identities.sql";
+import type { TenantDO } from "../tenant/tenant-do";
 
 export interface Env {
   DB: D1Database;
@@ -22,26 +27,6 @@ export interface Env {
   /** MCP: só para teste local; em produção usa <AUTH_ISSUER>/.well-known/jwks.json. */
   AUTH_JWKS_URL?: string;
 }
-
-export const KINDS = ["person", "agent", "machine", "object", "app", "workflow"] as const;
-export type Kind = (typeof KINDS)[number];
-
-export const STATUSES = ["draft", "pending", "active", "suspended", "archived"] as const;
-
-/** system = workflows de sistema · capability = capacidades do tenant ·
- *  operation = funcionamento do tenant · personal = workflows pessoais */
-export const SCOPES = ["system", "capability", "operation", "personal"] as const;
-export type Scope = (typeof SCOPES)[number];
-
-export const ACTIONS = [
-  "entity.upsert", "entity.archive", "relation.create", "emit", "workflow.run",
-  "snapshot", "blob.put", "http", "sleep", "wait_for_event",
-] as const;
-
-export const COMMANDS = [
-  "provision_tenant", "suspend_tenant", "resume_tenant", "grant_capability", "revoke_capability",
-  "onboard", "upsert_workflow", "run_workflow", "emit_event", "snapshot_tenant", "issue_token",
-] as const;
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,47}$/;
 
