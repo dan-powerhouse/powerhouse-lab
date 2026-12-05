@@ -14,6 +14,8 @@ O Lab é um servidor de recurso do mini-ID. Não chama o Supabase em cada pedido
 
 O token passa se: assinatura bate com o JWKS (ES256, RS256 ou EdDSA), `iss` e `aud` batem, `role = authenticated`, não é anônimo, `client_id` = `AUTH_CLIENT_ID`, tem `session_id` e `sub`.
 
+**Convites — Já construído.** O mini-ID só aceita contas por convite. A ferramenta `invite` do MCP pede o convite em `POST <MINI_ID_URL>/api/invite` com o segredo `LAB_INVITE_TOKEN`, igual no Worker `mini-identity`. O mini-ID responde com o id da conta, que vira o id da pessoa no tenant.
+
 O cliente e a `audience` são criados pelo repo do mini-ID (`ops/deploy/config/oauth-clients.json`). Mudou a URL do MCP: mude lá e aqui juntos.
 
 ## Conector no Claude — Já construído

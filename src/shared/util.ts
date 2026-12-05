@@ -26,6 +26,10 @@ export interface Env {
   AUTH_AUDIENCE?: string;
   /** MCP: só para teste local; em produção usa <AUTH_ISSUER>/.well-known/jwks.json. */
   AUTH_JWKS_URL?: string;
+  /** Convites: endereço do mini-ID (POST <MINI_ID_URL>/api/invite). */
+  MINI_ID_URL: string;
+  /** Convites: token do Lab no mini-ID (segredo, igual no Worker mini-identity). Sem ele, invite fica desligado. */
+  LAB_INVITE_TOKEN?: string;
 }
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,47}$/;

@@ -16,7 +16,9 @@
     "AUTH_ISSUER": "https://yhxvckavuwghgzbqrcxm.supabase.co/auth/v1",
     // Tokens do cliente "Powerhouse Lab · Claude" (criado pelo deploy do mini-ID) saem com esta audiência.
     "AUTH_AUDIENCE": "https://lab.danpowerhouse.com/mcp",
-    "AUTH_CLIENT_ID": "16d633b2-19ac-4e27-94ea-c3f576e74be5"
+    "AUTH_CLIENT_ID": "16d633b2-19ac-4e27-94ea-c3f576e74be5",
+    // Convites pelo MCP (ferramenta invite): o mini-ID manda o e-mail. O token é o segredo LAB_INVITE_TOKEN.
+    "MINI_ID_URL": "https://id.danpowerhouse.com"
   },
 
   // Os .sql entram no bundle como texto (o Worker aplica o schema sozinho).

@@ -10,6 +10,7 @@ import { KINDS } from "../registro/tipos";
 import { type Env, type Tenant, cleanError, tenantStub } from "../shared/util";
 import { VIEW_HTML, VIEW_VERSION } from "../ui/view.gen";
 import { type Operator, type Who, authenticate, reply } from "./auth";
+import { InviteError, requestInvite } from "./convites";
 
 // Tela única (MCP Apps): Claude e ChatGPT. A versão no endereço força o host a buscar a tela nova a cada mudança.
 const VIEW_URI = `ui://powerhouse-lab/card-${VIEW_VERSION}.html`;
@@ -35,6 +36,8 @@ const ERRORS: Record<string, { message: string; nextAction: string }> = {
   NOT_FOUND: { message: "Registro não encontrado neste tenant.", nextAction: "Use search para achar o id certo. Não invente ids." },
   INVALID: { message: "Os dados enviados não passaram na validação.", nextAction: "Leia a mensagem de detalhe, corrija e tente uma vez." },
   CONFLICT: { message: "Conflito com o estado atual (ex.: workflow desligado).", nextAction: "Leia o estado atual antes de tentar de novo." },
+  OWNER_ONLY: { message: "Só operadores com papel owner podem convidar.", nextAction: "Pare e avise o usuário." },
+  INVITES_UNAVAILABLE: { message: "O mini-ID não aceitou o pedido de convite agora.", nextAction: "Não repita. Avise o usuário; ele pode convidar em id.danpowerhouse.com/admin." },
   INTERNAL: { message: "O Lab não conseguiu concluir a operação.", nextAction: "Não repita escritas às cegas. Releia o registro afetado." },
 };
 
@@ -47,6 +50,7 @@ function fromException(err: unknown) {
   const msg = cleanError(err);
   const status = /\[(\d{3})\]/.exec(err instanceof Error ? err.message : String(err))?.[1];
   if (err instanceof ToolFailure) return toolError(err.code, err.detail);
+  if (err instanceof InviteError) return toolError(err.code, err.message);
   if (status === "404") return toolError("NOT_FOUND", msg);
   if (status === "400") return toolError("INVALID", msg);
   if (status === "403") return toolError("READ_ONLY", msg);
@@ -380,7 +384,50 @@ function buildServer(env: Env, operator: Operator, who: Who) {
     return runInfo(t, stub, await stub.getRun(run_id));
   });
 
-  // 9. Eventos -----------------------------------------------------------
+  // 9. Convite ------------------------------------------------------------
+  tool("invite", {
+    title: "Convidar uma pessoa",
+    description:
+      "Só para owner. Pede ao mini-ID um convite por e-mail (ou usa a conta que já existe), cria a pessoa neste tenant com o id do mini-ID " +
+      "e, se `role` não for 'none', dá acesso de operador do Lab só a este tenant. A pessoa aceita o convite pelo e-mail, cria a passkey e entra. " +
+      "Confirme e-mail e papel com o usuário antes de chamar.",
+    annotations: { ...WRITE, openWorldHint: true },
+  }, {
+    tenant: tenantArg,
+    email: z.string().trim().email().max(254),
+    name: z.string().trim().min(1).max(120).optional(),
+    role: z.enum(["none", "viewer", "editor", "owner"]).default("none")
+      .describe("Acesso ao Lab pelo MCP: none (só existe no tenant), viewer (lê), editor (lê e escreve), owner (tudo, inclusive convidar)."),
+  }, async ({ tenant, email, name, role }) => {
+    if (operator.role !== "owner") throw new ToolFailure("OWNER_ONLY");
+    const t = await resolveTenant(tenant);
+    const address = email.toLowerCase();
+    const invite = await requestInvite(env, address, sub);
+    const stub = tenantStub(env, t.id);
+    const person = await stub.syncIdentityPerson({ id: invite.user_id, email: address, name: name ?? null, event: "created" });
+    await env.DB.prepare(
+      `INSERT INTO identity_tenants (user_id, tenant_id, entity_id, email, name) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, tenant_id) DO NOTHING`,
+    ).bind(invite.user_id, t.id, person.entity.id, address, name ?? null).run();
+    let access: Record<string, unknown> | null = null;
+    if (role !== "none") {
+      // Não altera quem já é operador: o acesso existente fica como está.
+      await env.DB.prepare(
+        `INSERT INTO operators (supabase_user_id, label, role, tenants, default_tenant) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (supabase_user_id) DO NOTHING`,
+      ).bind(invite.user_id, name ?? address, role, t.slug, t.slug).run();
+      access = await env.DB.prepare("SELECT role, tenants, revoked_at FROM operators WHERE supabase_user_id = ?").bind(invite.user_id).first();
+    }
+    await stub.emit("person.invited", { entity_id: person.entity.id, email: address, role, invitation: invite.status }, actor);
+    return {
+      tenant: t.slug,
+      person: { id: person.entity.id, email: address, name: person.entity.name },
+      invitation: invite.status === "invited" ? "sent" : "already_has_account",
+      operator: access,
+    };
+  });
+
+  // 10. Eventos ----------------------------------------------------------
   tool("emit_event", {
     title: "Disparar um evento",
     description: "Registra um evento no log do tenant, inicia os workflows que escutam esse tipo e retoma execuções paradas em wait_for_event. Ex.: aprovar = type 'approval.granted.<entity_id>' com payload {by: '<id da pessoa>'}.",
