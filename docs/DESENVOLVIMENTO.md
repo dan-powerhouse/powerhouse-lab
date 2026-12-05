@@ -1,0 +1,72 @@
+# Desenvolvimento
+
+## Requisitos
+
+Node 22. Tudo roda local: os testes e o `wrangler dev` simulam D1, R2, Durable Objects e Workflows.
+
+## Comandos
+
+| Comando | Faz |
+|---|---|
+| `npm ci` | instala exatamente o `package-lock.json` |
+| `npm run check` | typecheck do Worker (`tsconfig.json`), da tela (`ui/tsconfig.json`) e dos testes (`test/tsconfig.json`) |
+| `npm test` | testes com `@cloudflare/vitest-plugin`, dentro do runtime Workers |
+| `npm run build:ui` | gera `src/ui/view.gen.ts` a partir de `ui/` |
+| `npm run check:ui` | gera e falha se `src/ui/view.gen.ts` não estiver commitado igual |
+| `npm run dev` | Worker local |
+| `npx wrangler deploy --dry-run --outdir .cf-dry-run` | monta o bundle sem publicar |
+
+## Estrutura
+
+```
+src/
+  index.ts            entrada: só roteamento
+  acesso/             mcp.ts, auth.ts, admin.ts, http.ts
+  registro/           registro.ts, tipos.ts, schema.sql
+  espacos/            espacos.ts, tipos.ts, schema.sql
+  executor/           automacao.ts, provisionamento.ts, passos.ts, execucoes.ts, gatilhos.ts, schema.sql
+  tenant/             tenant-do.ts, core.ts, schema.sql
+  shared/             util.ts
+  ui/view.gen.ts      gerado (não editar)
+ui/                   código da tela dos cards
+migrations/           schema do D1 (aplicado pelo Worker)
+test/                 testes
+docs/                 esta documentação
+```
+
+## Regras
+
+- **Um dono por tabela.** Só o módulo dono escreve na tabela. Ver [ARQUITETURA.md](ARQUITETURA.md#módulos-e-dono-de-cada-tabela).
+- **TenantDO fino.** Método RPC novo = uma linha que chama o módulo. A lógica fica no módulo.
+- **Dependência entre módulos** passa pelo construtor (ganchos ligados no `TenantDO`), nunca por import circular de instância.
+- **Vocabulário no módulo dono:** `KINDS`/`STATUSES` em `registro/tipos.ts`, `SCOPES` em `espacos/tipos.ts`, `ACTIONS` em `executor/passos.ts`, `COMMANDS` em `acesso/admin.ts`.
+- **Erros** com `HttpError(status, mensagem)`; a mensagem é para pessoas, em português.
+- **Toda escrita** passa por `core.log(...)` com o `actor` certo.
+- **Schema** só com `CREATE ... IF NOT EXISTS`. Mudança em tabela existente = migração explícita + teste.
+- **Sem segredos** no código ou nos testes.
+
+## Testes
+
+| Arquivo | Cobre |
+|---|---|
+| `test/unit.test.ts` | variáveis dos passos, utilitários, vocabulários, registro de passos, superfície RPC |
+| `test/registro.test.ts` | registro, identidades do mini-ID, log, snapshot, espaços, motor (passos, espera, eventos, falha) |
+| `test/http.test.ts` | rotas, tokens, provisionamento completo, comandos admin, cron |
+| `test/mcp.test.ts` | metadados, autenticação, operadores, todas as ferramentas |
+
+`test/src.ts` é o único lugar onde os testes importam código interno. `test/helpers.ts` cria tenants, assina tokens de teste e fala MCP 2026-07-28.
+
+Os testes usam um JWKS falso (`AUTH_JWKS_URL` em `vitest.config.ts`) e um `ADMIN_TOKEN` de teste. Nenhum teste fala com a internet.
+
+## Tela dos cards
+
+1. Edite `ui/app.ts` ou `ui/style.css`.
+2. `npm run build:ui`.
+3. Commite `src/ui/view.gen.ts` junto. A versão no endereço da tela muda sozinha.
+
+## Fluxo de trabalho
+
+1. Branch a partir da `main`.
+2. `npm run check && npm test`.
+3. PR. O CI roda tudo de novo.
+4. Merge na `main` = deploy ([DEPLOY.md](DEPLOY.md)).

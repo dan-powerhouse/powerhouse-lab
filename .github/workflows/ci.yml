@@ -1,0 +1,24 @@
+name: CI
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  lab:
+    name: Lab (Worker, testes, tela)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      # A tela dos cards (src/ui/view.gen.ts) é gerada e commitada: tem que bater com ui/.
+      - run: npm run check:ui
+      # Testes no runtime Workers (Durable Objects, Workflows, D1 e R2 locais).
+      - run: npm test
+      - run: npm audit --audit-level=high
+      - run: npx wrangler deploy --dry-run --outdir .cf-dry-run

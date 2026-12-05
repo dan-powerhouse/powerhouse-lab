@@ -1,0 +1,8 @@
+# Regras padrão do gitleaks + exceções conhecidas.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "client_id OAuth do mini-ID: identificador público, não é segredo"
+regexTarget = "line"
+regexes = ['''"AUTH_CLIENT_ID":\s*"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"''']

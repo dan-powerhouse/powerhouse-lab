@@ -1,0 +1,60 @@
+# Deploy
+
+## Como funciona
+
+| Item | Valor |
+|---|---|
+| Gatilho | push na `main` (merge de PR) |
+| Quem faz | Workers Builds, ligado ao repo `dan-powerhouse/powerhouse-lab`, pasta raiz `/` |
+| Comando | `npx wrangler deploy` |
+| Configuração | `wrangler.jsonc` (a única fonte; nada é configurado à mão no painel além do segredo) |
+| Antes do merge | CI no PR: typecheck, tela gerada, testes, audit, dry-run, gitleaks |
+
+## Recursos
+
+| Recurso | Nome | Criado por |
+|---|---|---|
+| Worker | `powerhouse-lab` | deploy |
+| Domínio | `lab.danpowerhouse.com` (custom domain) | deploy (a zona `danpowerhouse.com` está na mesma conta) |
+| D1 | `powerhouse-lab-control` | já existe; id em `wrangler.jsonc` |
+| R2 | `powerhouse-lab-blobs` | já existe |
+| Durable Object | `TenantDO` (SQLite, migração `v1`) | deploy |
+| Workflows | `powerhouse-lab-provision-tenant`, `powerhouse-lab-automation` | deploy |
+| Cron | `* * * * *` | deploy |
+
+As tabelas do D1 e de cada `TenantDO` são criadas pelo próprio Worker (`CREATE ... IF NOT EXISTS`) na primeira chamada.
+
+## Segredos
+
+| Nome | Onde | Para quê |
+|---|---|---|
+| `ADMIN_TOKEN` | Worker → Settings → Variables and Secrets (tipo Secret) | API `/admin` e acesso admin a `/t/...`. Sem ele, `/admin` responde 503 e o console do D1 continua funcionando |
+
+Nada secreto vai no repositório. O `AUTH_CLIENT_ID` é público.
+
+## O que acontece num deploy
+
+- **Worker:** troca de versão na hora.
+- **Durable Objects:** cada objeto ativo pode terminar o trabalho com o código antigo por até 5 minutos antes de trocar (padrão da Cloudflare).
+- **Execuções em andamento (Workflows):** continuam do último passo salvo com o código novo. Por isso, mudar o significado de um tipo de passo existente exige cuidado: crie um tipo novo em vez de alterar o antigo.
+- **Schemas:** só `CREATE ... IF NOT EXISTS`. Coluna nova ou mudança de tabela existente precisa de passo de migração explícito no código e de teste.
+
+## Regras de mudança
+
+| Mudança | Cuidado |
+|---|---|
+| Nova classe de Durable Object | Nova entrada em `migrations` no `wrangler.jsonc` (`new_sqlite_classes`) |
+| Renomear `TenantDO`, `AutomationWorkflow` ou `ProvisionTenantWorkflow` | Não renomear: quebra objetos e instâncias existentes |
+| Nome dos Workflows (`name`) | Não mudar: as execuções em andamento são desse nome |
+| Métodos RPC do `TenantDO` | Só acrescentar; o teste de superfície RPC precisa ser atualizado junto |
+
+## Conferir depois do deploy
+
+1. `GET https://lab.danpowerhouse.com/` responde `{"service":"Powerhouse Lab", ...}`.
+2. No Claude, o conector do Lab: `lab_overview`, `search`, `get_entity` funcionam.
+3. Painel → Workers & Pages → Workflows → `powerhouse-lab-automation`: execuções novas concluem.
+4. R2 → `powerhouse-lab-blobs` → `tenants/<id>/snapshots/`: o backup diário continua aparecendo.
+
+## Voltar uma versão
+
+Painel → Workers & Pages → `powerhouse-lab` → Deployments → escolha a versão anterior → Rollback. Depois, reverta o commit na `main` para o repositório e o Worker ficarem iguais.
