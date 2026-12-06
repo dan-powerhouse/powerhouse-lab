@@ -285,7 +285,7 @@ function buildServer(env: Env, access: Access, who: Who) {
     requireAdmin(t);
     const stub = tenantStub(env, t.id);
     // owner_id não entra no cadastro de pessoa (onboard-person não tem responsável).
-    const { run_id } = await stub.startRun(`onboard-${kind}`, { ...(fields ?? {}), name, slug, ...(kind !== "person" && owner_id ? { owner_id } : {}) }, actor);
+    const { run_id } = await stub.startRun(`onboard-${kind}`, { ...fields, name, slug, ...(kind !== "person" && owner_id ? { owner_id } : {}) }, actor);
     const run = await settle(stub, run_id, 10);
     const made = Object.values((run.output ?? {}) as Record<string, any>)
       .find((v) => v && typeof v === "object" && v.kind === kind && typeof v.id === "string");

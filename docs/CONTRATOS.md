@@ -126,7 +126,7 @@ Versão = os 16 primeiros caracteres do sha256 de `SKILL.md` + `workflow.json`. 
 
 ## 4. API HTTP — Já construído
 
-**O contrato é o `/openapi.json`** (OpenAPI 3.1), com a tela navegável em `/docs`. Quem gera e valida é o **chanfana** (biblioteca da Cloudflare sobre o Hono), a partir das rotas declaradas em `src/acesso/` e dos esquemas Zod de `src/acesso/esquemas.ts`: rota nova aparece documentada sozinha. Os mesmos esquemas valem no MCP.
+**O contrato é o `/openapi.json`** (OpenAPI 3.1), com a tela navegável em `/docs` e uma cópia versionada em [`docs/openapi.json`](openapi.json) (o CI confere que bate com o código e barra mudança que quebra a API). Quem gera e valida é o **chanfana** (biblioteca da Cloudflare sobre o Hono), a partir das rotas declaradas em `src/acesso/` e dos esquemas Zod de `src/acesso/esquemas.ts`: rota nova aparece documentada sozinha. Os mesmos esquemas valem no MCP.
 
 | Grupo | Rotas | Quem chama |
 |---|---|---|

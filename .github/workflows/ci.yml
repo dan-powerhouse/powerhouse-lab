@@ -1,26 +1,60 @@
+# CI do Lab. Toda action fixada por SHA (a tag fica no comentário); permissões mínimas por job.
+# Proteção da main: só entra por PR com estes checks verdes (configuração do repositório).
 name: CI
-on: [pull_request, push]
+on:
+  pull_request:
+  push:
+    branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   lab:
     name: Lab (Worker, testes, tela)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm run check
-      # A tela dos cards (src/ui/view.gen.ts) é gerada e commitada: tem que bater com ui/.
-      - run: npm run check:ui
-      # O catálogo de SKILLs (skills/) entra no Worker por src/espacos/catalogo.gen.ts: tem que bater.
-      - run: npm run check:skills
-      # Testes no runtime Workers (Durable Objects, Workflows, D1 e R2 locais).
-      - run: npm test
+      # As dependências vêm assinadas do registro do npm.
+      - run: npm audit signatures
       - run: npm audit --audit-level=high
+      - run: npm run lint
+      - run: npm run check
+      # Os tipos do ambiente (worker-configuration.d.ts) batem com o wrangler.jsonc.
+      - run: npm run check:types
+      # Arquivos gerados e commitados batem com a fonte: tela dos cards, catálogo de SKILLs, contrato OpenAPI.
+      - run: npm run check:ui
+      - run: npm run check:skills
+      - run: npm run check:openapi
+      # Testes no runtime Workers (Durable Objects, Workflows, D1, R2, Rate Limiting locais), com cobertura mínima.
+      - run: npm run test:coverage
       - run: npx wrangler deploy --dry-run --outdir .cf-dry-run
+
+  contrato:
+    name: Contrato da API (sem quebra)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Contrato da main (base) contra o deste PR. Sem contrato na main ainda: compara consigo mesmo.
+      - run: git show "origin/${{ github.base_ref }}:docs/openapi.json" > /tmp/base.json 2>/dev/null || cp docs/openapi.json /tmp/base.json
+      # Mudança que quebra a API falha, a não ser que o PR tenha o rótulo "quebra-a-api" (decisão explícita).
+      - if: ${{ !contains(github.event.pull_request.labels.*.name, 'quebra-a-api') }}
+        uses: oasdiff/oasdiff-action/breaking@4f50425ca28af94d3ece0bd23d5a59bc321eacd8 # v0.2.4
+        with:
+          base: /tmp/base.json
+          revision: docs/openapi.json
+          fail-on: ERR

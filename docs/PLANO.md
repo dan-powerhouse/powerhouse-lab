@@ -54,6 +54,16 @@ Qualquer frontend se monta lendo o Lab, sem rota fixa no código.
 - [x] HTTP aceita token do mini-ID com as regras de `papeis.ts`; token de app vale como admin do tenant
 - [x] Lista de clientes OAuth e audiências aceitos (`AUTH_CLIENT_ID`, `AUTH_AUDIENCE`)
 
+## CI de proteção
+
+- [x] Actions fixadas por SHA, permissões mínimas, `concurrency`
+- [x] oxlint; tipos do ambiente gerados pelo `wrangler types` e conferidos; cobertura mínima nos testes
+- [x] Contrato versionado (`docs/openapi.json`) e mudança que quebra a API barrada (oasdiff)
+- [x] Testes de segurança sobre a lista de rotas
+- [x] CodeQL, dependency review, Dependabot, `npm audit signatures`
+- [x] Conferência da produção depois de cada merge
+- [ ] Proteção da `main` e Dependabot alerts nas configurações do GitHub (dono do repositório; passos em DEPLOY.md)
+
 ## Fase 2b — Despachante e fila
 
 O motor da Queue. Contrato aprovado: [CONTRATOS.md §7](CONTRATOS.md#7-despachante-e-fila--a-construir-fase-2b).

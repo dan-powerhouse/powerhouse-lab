@@ -1,0 +1,2230 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Powerhouse Lab",
+    "version": "1.0.0",
+    "description": "Registro multitenant de pessoas, agentes, máquinas, objetos, apps e workflows, com execução de workflows. O mesmo backend atende o MCP (/mcp, para LLMs e agentes) e esta API HTTP (para apps e frontends). Para se montar, um frontend lê GET /me. Erros: Problem Details (RFC 9457) com `code` estável. Limite de uso por token ou IP: 429 com Retry-After."
+  },
+  "tags": [
+    {
+      "name": "Descoberta",
+      "description": "Sem login: o que um frontend ou agente lê para se montar"
+    },
+    {
+      "name": "Eu",
+      "description": "Quem chama e o que pode fazer"
+    },
+    {
+      "name": "Tenant"
+    },
+    {
+      "name": "Registro"
+    },
+    {
+      "name": "Workflows"
+    },
+    {
+      "name": "Eventos"
+    },
+    {
+      "name": "Admin"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "miniId": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Token do mini-ID (OAuth 2.1 com PKCE). O servidor de autorização está em /.well-known/oauth-protected-resource."
+      },
+      "tenantToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Token de app de um tenant (comando issue_token)"
+      },
+      "adminToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Secret ADMIN_TOKEN do Worker"
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "UNAUTHENTICATED",
+              "NO_ACCESS",
+              "TENANT_REQUIRED",
+              "TENANT_NOT_FOUND",
+              "TENANT_FORBIDDEN",
+              "TENANT_INACTIVE",
+              "FORBIDDEN",
+              "NOT_FOUND",
+              "INVALID",
+              "CONFLICT",
+              "METHOD_NOT_ALLOWED",
+              "ORIGIN_NOT_ALLOWED",
+              "PAYLOAD_TOO_LARGE",
+              "RATE_LIMITED",
+              "INVITES_UNAVAILABLE",
+              "UNAVAILABLE",
+              "INTERNAL"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "next_action": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "description": "Problem Details (RFC 9457) com o código estável do Lab"
+      },
+      "AdminCommand": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "provision_tenant",
+              "suspend_tenant",
+              "resume_tenant",
+              "grant_capability",
+              "revoke_capability",
+              "onboard",
+              "upsert_workflow",
+              "run_workflow",
+              "emit_event",
+              "snapshot_tenant",
+              "issue_token"
+            ]
+          },
+          "args": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "additionalProperties": false
+      },
+      "EntityCreate": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "agent",
+              "machine",
+              "object",
+              "app"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "description": "identificador curto: minúsculas, números e hífen"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending",
+              "active",
+              "suspended"
+            ]
+          },
+          "owner_id": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 80,
+            "description": "id da pessoa responsável"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "dados livres; ao editar, são mesclados e um campo com null é apagado"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "EntityPatch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "description": "identificador curto: minúsculas, números e hífen"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending",
+              "active",
+              "suspended"
+            ]
+          },
+          "owner_id": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 80,
+            "description": "id de uma entidade (vem de uma busca ou de um resultado anterior)"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "dados livres; ao editar, são mesclados e um campo com null é apagado"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RelationCreate": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 80,
+            "description": "id de uma entidade (vem de uma busca ou de um resultado anterior)"
+          },
+          "predicate": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "description": "verbo da relação em snake_case, ex.: responde_a, opera, pertence_a, usa"
+          },
+          "to": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 80,
+            "description": "id de uma entidade (vem de uma busca ou de um resultado anterior)"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "dados livres; ao editar, são mesclados e um campo com null é apagado"
+          }
+        },
+        "required": [
+          "from",
+          "predicate",
+          "to"
+        ],
+        "additionalProperties": false
+      },
+      "Payload": {
+        "type": "object",
+        "additionalProperties": {}
+      },
+      "WorkflowSave": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "description": "identificador curto: minúsculas, números e hífen"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "admins",
+              "members",
+              "private"
+            ],
+            "description": "private (só o dono), members (todos do tenant) ou admins (só admins). Padrão: private com owner_id, senão admins"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "o que faz e quando usar"
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 20000,
+            "description": "Markdown para pessoas e agentes"
+          },
+          "owner_id": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 80,
+            "description": "pessoa ou agente dono"
+          },
+          "trigger_type": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "schedule",
+              "event"
+            ]
+          },
+          "event_type": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "schedule_every_seconds": {
+            "type": "integer",
+            "minimum": 60
+          },
+          "definition": {
+            "type": "object",
+            "properties": {
+              "steps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                },
+                "minItems": 1,
+                "maxItems": 50
+              },
+              "input": {
+                "type": "object",
+                "additionalProperties": {},
+                "description": "JSON Schema (type: object) da entrada: o Lab confere a entrada antes de rodar, e frontends desenham o formulário com ele"
+              }
+            },
+            "required": [
+              "steps"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "definition"
+        ],
+        "additionalProperties": false
+      },
+      "Step": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "do": {
+            "type": "string",
+            "enum": [
+              "entity.upsert",
+              "entity.archive",
+              "relation.create",
+              "emit",
+              "workflow.run",
+              "snapshot",
+              "blob.put",
+              "http",
+              "sleep",
+              "wait_for_event"
+            ]
+          },
+          "with": {},
+          "if": {
+            "type": "string"
+          },
+          "retries": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "id",
+          "do"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "tags": [
+          "Descoberta"
+        ],
+        "summary": "Ponto de partida",
+        "description": "Sem login.",
+        "security": [],
+        "operationId": "get",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Descoberta"
+        ],
+        "summary": "Situação do Lab",
+        "description": "Confere o banco de controle (D1). 200 = ok; 503 = fora.\n\nSem login.",
+        "security": [],
+        "operationId": "get_health",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/api-catalog": {
+      "get": {
+        "tags": [
+          "Descoberta"
+        ],
+        "summary": "Catálogo das APIs (RFC 9727)",
+        "description": "Sem login.",
+        "security": [],
+        "operationId": "get_.well-known_api-catalog",
+        "responses": {
+          "200": {
+            "description": "Linkset",
+            "content": {
+              "application/linkset+json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/mcp/server-card.json": {
+      "get": {
+        "tags": [
+          "Descoberta"
+        ],
+        "summary": "Cartão do servidor MCP",
+        "description": "Sem login.",
+        "security": [],
+        "operationId": "get_.well-known_mcp_server-card.json",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/agent-skills/index.json": {
+      "get": {
+        "tags": [
+          "Descoberta"
+        ],
+        "summary": "Índice de SKILLs públicas (Agent Skills Discovery 0.2.0)",
+        "description": "Sem login.",
+        "security": [],
+        "operationId": "get_.well-known_agent-skills_index.json",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/agent-skills/powerhouse-lab/SKILL.md": {
+      "get": {
+        "tags": [
+          "Descoberta"
+        ],
+        "summary": "A SKILL pública do Lab",
+        "description": "Sem login.",
+        "security": [],
+        "operationId": "get_.well-known_agent-skills_powerhouse-lab_SKILL.md",
+        "responses": {
+          "200": {
+            "description": "SKILL.md",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/oauth-protected-resource/mcp": {
+      "get": {
+        "tags": [
+          "Descoberta"
+        ],
+        "summary": "Metadados de recurso protegido do /mcp (RFC 9728)",
+        "description": "Sem login.",
+        "security": [],
+        "operationId": "get_.well-known_oauth-protected-resource_mcp",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/oauth-protected-resource": {
+      "get": {
+        "tags": [
+          "Descoberta"
+        ],
+        "summary": "Metadados de recurso protegido (RFC 9728)",
+        "description": "Sem login.",
+        "security": [],
+        "operationId": "get_.well-known_oauth-protected-resource",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me": {
+      "get": {
+        "tags": [
+          "Eu"
+        ],
+        "summary": "Quem sou e o que posso fazer",
+        "description": "Seus tenants e o papel em cada um. Para um tenant (`tenant`, ou o único ativo): o que o papel permite, os tipos que você pode cadastrar e os workflows que pode ver e rodar, cada um com o JSON Schema da entrada. É o que um frontend lê para se montar. O mesmo resultado sai na ferramenta `me` do MCP.\n\nToken do mini-ID.",
+        "security": [
+          {
+            "miniId": []
+          }
+        ],
+        "operationId": "get_personAuth",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 48,
+              "description": "slug do tenant para o detalhe (padrão: o único ativo)"
+            },
+            "required": false,
+            "description": "slug do tenant para o detalhe (padrão: o único ativo)",
+            "name": "tenant",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/tenants": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Tenants com contagem por tipo",
+        "description": "Só com o secret ADMIN_TOKEN.",
+        "security": [
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "get_adminAuth",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/directory": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Diretório global (projeção de todos os tenants)",
+        "description": "Só com o secret ADMIN_TOKEN.",
+        "security": [
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "get_admin_directory",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "person",
+                "agent",
+                "machine",
+                "object",
+                "app",
+                "workflow"
+              ]
+            },
+            "required": false,
+            "name": "kind",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/commands": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Rodar um comando de administração",
+        "description": "Os mesmos comandos da tabela admin_commands do D1: provision_tenant, suspend_tenant, resume_tenant, grant_capability, revoke_capability, onboard, upsert_workflow, run_workflow, emit_event, snapshot_tenant, issue_token.\n\nSó com o secret ADMIN_TOKEN.",
+        "security": [
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "post_adminAuth",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/t/{tenant}": {
+      "get": {
+        "tags": [
+          "Tenant"
+        ],
+        "summary": "O tenant e o que quem chama pode fazer nele",
+        "description": "Mesmo formato do `tenant` de GET /me: permissões, cadastros e workflows visíveis com o schema da entrada.\n\nToken do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "get_tenantAuth",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/t/{tenant}/entities": {
+      "get": {
+        "tags": [
+          "Registro"
+        ],
+        "summary": "Buscar entidades",
+        "description": "Pessoas, agentes, máquinas, objetos, apps e workflows. Arquivados ficam de fora, a menos que status=archived. Página seguinte: after = next.\n\nToken do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "get_t_tenant_entities",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "person",
+                "agent",
+                "machine",
+                "object",
+                "app",
+                "workflow"
+              ]
+            },
+            "required": false,
+            "name": "kind",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "pending",
+                "active",
+                "suspended",
+                "archived"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 80,
+              "description": "cursor: o `next` da página anterior"
+            },
+            "required": false,
+            "description": "cursor: o `next` da página anterior",
+            "name": "after",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Registro"
+        ],
+        "summary": "Criar entidade (sem workflow de cadastro)",
+        "description": "Para o cadastro completo (relação com o responsável e aviso às capacidades), use POST /onboard/{kind}.\n\nToken do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.\n\nPede papel de admin no tenant.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "post_needAdmin",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntityCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "entidade criada",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/t/{tenant}/entities/{id}": {
+      "get": {
+        "tags": [
+          "Registro"
+        ],
+        "summary": "Ver uma entidade com relações",
+        "description": "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "get_t_tenant_entities_id",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Registro"
+        ],
+        "summary": "Editar uma entidade",
+        "description": "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.\n\nPede papel de admin no tenant.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "patch_needAdmin",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntityPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Registro"
+        ],
+        "summary": "Arquivar uma entidade",
+        "description": "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.\n\nPede papel de admin no tenant.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "delete_needAdmin",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/t/{tenant}/entities/{id}/blob": {
+      "put": {
+        "tags": [
+          "Registro"
+        ],
+        "summary": "Guardar o arquivo de uma entidade",
+        "description": "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.\n\nPede papel de admin no tenant.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "put_needAdmin",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Registro"
+        ],
+        "summary": "Baixar o arquivo de uma entidade",
+        "description": "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "get_t_tenant_entities_id_blob",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "o arquivo, com o content-type guardado",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/t/{tenant}/relations": {
+      "post": {
+        "tags": [
+          "Registro"
+        ],
+        "summary": "Ligar duas entidades",
+        "description": "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.\n\nPede papel de admin no tenant.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "post_t_tenant_relations",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelationCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "relação criada ou atualizada",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/t/{tenant}/relations/{id}": {
+      "delete": {
+        "tags": [
+          "Registro"
+        ],
+        "summary": "Desfazer uma relação",
+        "description": "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.\n\nPede papel de admin no tenant.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "delete_t_tenant_relations_id",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/t/{tenant}/onboard/{kind}": {
+      "post": {
+        "tags": [
+          "Registro"
+        ],
+        "summary": "Cadastrar pelo workflow de sistema onboard-{kind}",
+        "description": "kind: person, agent, machine, object ou app. A entrada segue o schema `input` do workflow (veja `register` em GET /me). Começa a execução e responde na hora com o run_id.\n\nToken do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.\n\nPede papel de admin no tenant.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "post_t_tenant_onboard_kind",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "kind",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "execução iniciada",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/t/{tenant}/workflows": {
+      "get": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Listar os workflows que quem chama pode ver",
+        "description": "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "get_t_tenant_workflows",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "lab",
+                "admins",
+                "members",
+                "private"
+              ]
+            },
+            "required": false,
+            "name": "visibility",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 80,
+              "description": "id de uma entidade (vem de uma busca ou de um resultado anterior)"
+            },
+            "required": false,
+            "description": "id de uma entidade (vem de uma busca ou de um resultado anterior)",
+            "name": "owner",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Salvar um workflow (grava a SKILL)",
+        "description": "Membro só salva os próprios workflows private (o dono passa a ser ele). Admin salva private, members ou admins.\n\nToken do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "post_tenantAuth",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "workflow salvo",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/t/{tenant}/workflows/{ref}": {
+      "get": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Ver a instalação de um workflow",
+        "description": "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "get_t_tenant_workflows_ref",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Desligar um workflow",
+        "description": "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.\n\nPede papel de admin no tenant.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "delete_t_tenant_workflows_ref",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/t/{tenant}/workflows/{ref}/skill": {
+      "get": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "A SKILL do workflow (Markdown, ou JSON com format=json)",
+        "description": "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "get_t_tenant_workflows_ref_skill",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "ref",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "md",
+                "json"
+              ]
+            },
+            "required": false,
+            "name": "format",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SKILL.md",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/t/{tenant}/workflows/{ref}/run": {
+      "post": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Rodar um workflow",
+        "description": "A entrada é conferida contra o schema `input` do workflow antes de a execução começar (400 INVALID se não bater).\n\nToken do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "post_t_tenant_workflows_ref_run",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "execução iniciada",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/t/{tenant}/runs": {
+      "get": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Últimas execuções que quem chama pode ver",
+        "description": "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "get_t_tenant_runs",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/t/{tenant}/events/{type}": {
+      "post": {
+        "tags": [
+          "Eventos"
+        ],
+        "summary": "Disparar um evento",
+        "description": "Grava no log, inicia os workflows que escutam o tipo e retoma execuções esperando por ele.\n\nToken do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.\n\nPede papel de admin no tenant.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "post_t_tenant_events_type",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "type",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/t/{tenant}/log": {
+      "get": {
+        "tags": [
+          "Eventos"
+        ],
+        "summary": "Log encadeado do tenant",
+        "description": "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.\n\nPede papel de admin no tenant.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "get_needAdmin",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 80,
+              "description": "id de uma entidade (vem de uma busca ou de um resultado anterior)"
+            },
+            "required": false,
+            "description": "id de uma entidade (vem de uma busca ou de um resultado anterior)",
+            "name": "entity",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/t/{tenant}/log/verify": {
+      "get": {
+        "tags": [
+          "Eventos"
+        ],
+        "summary": "Conferir a cadeia de hashes do log",
+        "description": "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.\n\nPede papel de admin no tenant.",
+        "security": [
+          {
+            "miniId": []
+          },
+          {
+            "tenantToken": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "operationId": "get_t_tenant_log_verify",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "tenant",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "erro (Problem Details, RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}
