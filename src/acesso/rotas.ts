@@ -6,6 +6,11 @@
 // =====================================================================
 import type { z } from "zod";
 import { type Env, HttpError, type Tenant } from "../shared/util";
+import type { Person } from "./auth";
+import type { Role } from "./papeis";
+
+/** Quem chama uma rota de tenant: papel no tenant, ator gravado no log e, se for pessoa, o id do mini-ID. */
+export type Caller = { role: Role; actor: string; sub: string | null };
 
 /**
  * Quem pode chamar:
@@ -25,6 +30,10 @@ export type Ctx = {
   /** Corpo já validado pelo esquema da rota (ou {} quando é opcional e veio vazio). */
   body: any;
   tenant?: Tenant;
+  /** Rotas de tenant: quem chama e com qual papel. */
+  caller?: Caller;
+  /** Rotas de pessoa (/me): quem entrou pelo mini-ID. */
+  person?: Person;
 };
 
 export type Route = {
@@ -32,6 +41,8 @@ export type Route = {
   /** Caminho com parâmetros entre chaves: /t/{tenant}/entities/{id} */
   path: string;
   auth: Auth;
+  /** Rotas de tenant que pedem papel de admin (escrita no registro, eventos, log). Membro recebe 403 FORBIDDEN. */
+  need?: "admin";
   tag: string;
   summary: string;
   description?: string;

@@ -49,9 +49,10 @@ Qualquer frontend se monta lendo o Lab, sem rota fixa no código.
 - [x] Tabela única de rotas HTTP com entrada validada; esquemas compartilhados com o MCP
 - [x] Erros HTTP em Problem Details (RFC 9457) com o mesmo vocabulário de códigos do MCP
 - [x] CORS por lista de origens; limite de uso nativo (Workers Rate Limiting)
-- [ ] `GET /me` (HTTP) e o mesmo no MCP: quem sou, tenants, papel, o que posso cadastrar e rodar, com os schemas dos formulários
-- [ ] `input` (JSON Schema) no `workflow.json`: valida a entrada e desenha o formulário; `onboard-*` e capacidades com schema
-- [ ] HTTP aceita token do mini-ID, com as regras de `papeis.ts`
+- [x] `GET /me` (HTTP) e a ferramenta `me` (MCP), com o mesmo resultado: quem sou, tenants, papel, permissões, o que posso cadastrar e rodar, com os schemas dos formulários
+- [x] `input` (JSON Schema) no `workflow.json`: o Lab confere a entrada antes de rodar e frontends desenham o formulário; `onboard-*`, `offboard-entity` e `aprovacao-de-cadastro` com schema
+- [x] HTTP aceita token do mini-ID com as regras de `papeis.ts`; token de app vale como admin do tenant
+- [x] Lista de clientes OAuth e audiências aceitos (`AUTH_CLIENT_ID`, `AUTH_AUDIENCE`)
 
 ## Fase 2b — Despachante e fila
 
@@ -91,29 +92,30 @@ A frente do LLM: a pessoa num chat de IA e os agentes autônomos usam a fila por
   - [ ] Identidade: conta própria no mini-ID ligada à entidade `agent` do tenant, com o mesmo UUID (hoje toda conta vira `person`). O dono faz o primeiro login uma vez; o agente segue com refresh token (o OAuth 2.1 do mini-ID só tem código de autorização e refresh)
   - [ ] Permissão de base: o papel do agente em `memberships`, que o Lab corta na hora (o mini-ID não tem revogação por admin)
   - [ ] Permissão por tarefa: o trabalho de um cartão roda num Dynamic Worker com uma capacidade presa a agente + tenant + tarefa, que deixa de valer quando a tarefa fecha; rede bloqueada ou por gateway que injeta credenciais
-  - [ ] `/mcp` aceita uma lista de clientes OAuth (hoje só o do Claude); o hook de access token do mini-ID marca o token do agente
+  - [x] `/mcp` e a API HTTP aceitam uma lista de clientes OAuth (`AUTH_CLIENT_ID`)
+  - [ ] O hook de access token do mini-ID marca o token do agente
 - [ ] Testes e docs
 
 ## Fase 3 — API da Queue e membros
 
-O backend que o frontend da Queue chama. Tudo em `/q/...`; nada de servidor próprio na Queue.
+O backend que o frontend da Queue chama; nada de servidor próprio na Queue. Boa parte já existe na API HTTP genérica (`/me`, `/t/{tenant}/...`), que qualquer frontend usa.
 
-- [ ] Decidir os pedidos da Queue (`docs/PEDIDOS-AO-LAB.md` no repo da Queue): caminhos de `/q`, formatos e erros com código, antes de construir
+- [ ] Decidir os pedidos da Queue (`docs/PEDIDOS-AO-LAB.md` no repo da Queue) contra a API que já existe. Proposta: não criar um `/q` separado; a Queue usa `/me`, `/t/{tenant}/...` e as rotas de tarefas da Fase 2b **(proposta)**
 
 - [ ] Cliente OAuth "Queue" no mini-ID, com `audience` própria. Passkey, link mágico e sessões ficam no mini-ID
-- [ ] Na Queue, cada pessoa entra com o papel que tem em `memberships` (o mesmo do MCP)
-- [ ] Quem sou: pessoa, tenants em que está e papel em cada um (troca de tenant)
+- [x] Na Queue, cada pessoa entra com o papel que tem em `memberships` (o mesmo do MCP): a API HTTP já aceita o token do mini-ID
+- [x] Quem sou: pessoa, tenants em que está e papel em cada um (`GET /me`)
 - [ ] Fila pessoal e, para admin, fila do tenant
 - [ ] Tarefa: ver (marca como vista), assumir, criar e responder
-- [ ] Contatos: entidades do tenant e perfil (pessoa, agente, máquina, app, workflow)
+- [x] Contatos: entidades do tenant e perfil (`/t/{tenant}/entities`)
 - [ ] Cadastrar e mudar o ciclo de vida de uma entidade pelos workflows de sistema (`onboard-*`, `offboard-entity`)
-- [ ] Workflows visíveis pelo papel: executar e acompanhar a execução
+- [x] Workflows visíveis pelo papel: executar e acompanhar a execução (`/t/{tenant}/workflows`, `/runs`)
 - [ ] Cancelar uma execução (encerra a instância do Workflows) **(proposta)**
-- [ ] Auditoria: log do tenant e verificação da cadeia
+- [x] Auditoria: log do tenant e verificação da cadeia (`/t/{tenant}/log`, para admin)
 - [ ] Configurações: mostrar a conexão MCP do Lab e as ferramentas disponíveis **(proposta)**
 - [ ] Tela ao vivo: `TenantDO` como `Agent` do Agents SDK, com WebSocket **(proposta)**
 - [ ] Aviso de tarefa nova fora da tela, por e-mail com Cloudflare Email Service **(proposta)**
-- [ ] CORS só para o domínio da Queue
+- [x] CORS só para o domínio da Queue (`CORS_ORIGINS`)
 - [ ] Restaurar um tenant a partir de um snapshot **(proposta)**
 - [ ] Testes e docs
 

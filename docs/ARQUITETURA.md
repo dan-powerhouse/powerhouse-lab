@@ -68,6 +68,7 @@ Todo workflow é uma pasta no padrão aberto [Agent Skills](https://developers.c
 |---|---|
 | Executor | `workflow.json`: os passos |
 | MCP (Claude) | `description` no catálogo, `read_skill` para as instruções |
+| Frontends | `input` (JSON Schema) de `workflow.json`, em `GET /me`, para desenhar o formulário |
 | Agentes do Agents SDK | o bucket como fonte de skills (`r2(env.SKILLS, { prefix })`), com `activate_skill` |
 
 **Regra: cada SKILL existe uma vez só e é lida na fonte na hora de usar.** Nada é copiado para "acompanhar" outra coisa.
@@ -116,11 +117,11 @@ Os tipos de passo ficam em um registro (`src/executor/passos.ts`). Um tipo novo 
 
 ## Log encadeado
 
-Toda escrita gera uma linha em `events` com `hash = sha256(prev|at|actor|type|entity_id|payload)`. `verifyLog` recalcula a cadeia. O `actor` diz quem fez: `api`, `admin`, `system`, `mini-id`, `mcp:<id>`, `run:<id>`, `event:<tipo>`, `schedule`.
+Toda escrita gera uma linha em `events` com `hash = sha256(prev|at|actor|type|entity_id|payload)`. `verifyLog` recalcula a cadeia. O `actor` diz quem fez: `api`, `admin`, `system`, `mini-id`, `mcp:<id>` (pessoa pelo MCP), `http:<id>` (pessoa pela API HTTP), `run:<id>`, `event:<tipo>`, `schedule`.
 
 ## Identidade e autoridade
 
-- **Identidade:** token do mini-ID, verificado no Worker com as chaves públicas (JWKS). Só passa token com `aud` = endereço do `/mcp` e `client_id` do cliente do Lab.
+- **Identidade:** token do mini-ID, verificado no Worker com as chaves públicas (JWKS), igual no `/mcp` e na API HTTP. Só passa token com `aud` e `client_id` das listas aceitas (`AUTH_AUDIENCE`, `AUTH_CLIENT_ID`).
 - **Autoridade:** `lab_admins` (admin do Lab: tudo, em todos os tenants) e `memberships` (papel `admin` ou `member` em cada tenant), no D1. As regras ficam em `src/acesso/papeis.ts`.
 - **Presença:** no primeiro uso de um tenant, a pessoa é criada nele com o mesmo id do mini-ID e ganha uma linha em `memberships` (sem papel, se ninguém deu).
 
@@ -130,4 +131,4 @@ Toda escrita gera uma linha em `events` com `hash = sha256(prev|at|actor|type|en
 | Admin do tenant | `admins`, `members` e modelos `private` | todas, menos as de workflows `private` de outros | registro, eventos, workflows, visibilidade, convites; roda os de sistema pelo `register` e pelo `run_workflow` |
 | Membro | `members` e os próprios `private` | as que ele iniciou | só os próprios workflows `private`; roda os que vê |
 
-Workflow `private` só é rodado pelo dono. O token de app (`/t/<slug>`) vale como admin do tenant.
+Workflow `private` só é rodado pelo dono. O token de app (`/t/<slug>`) vale como admin do tenant; o `ADMIN_TOKEN`, como admin do Lab. As mesmas regras valem no MCP e na API HTTP, e `GET /me` (ou a ferramenta `me`) diz a cada um o que o papel permite.

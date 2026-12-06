@@ -14,9 +14,7 @@ Deixa a entidade pendente até chegar o evento de aprovação.
 
 ## Entradas
 
-| Campo | Uso |
-|---|---|
-| `entity_id` | Entidade a aprovar (obrigatório) |
+O schema `input` de [workflow.json](workflow.json) (JSON Schema): campos, quais são obrigatórios e o formato de cada um. A entrada é conferida antes de a execução começar.
 
 ## Como usar
 

@@ -46,7 +46,7 @@ export function codeForStatus(status: number): ErrorCode {
 }
 
 /** Endereço que identifica o tipo do problema (RFC 9457 `type`). */
-export const problemType = (code: ErrorCode) => `https://lab.danpowerhouse.com/problems/${code.toLowerCase().replaceAll("_", "-")}`;
+const problemType = (code: ErrorCode) => `https://lab.danpowerhouse.com/problems/${code.toLowerCase().replaceAll("_", "-")}`;
 
 /** Problem Details (RFC 9457) com o código do Lab. */
 export function problem(code: ErrorCode, detail?: string, status: number = ERRORS[code].status, extra: Record<string, unknown> = {}) {

@@ -40,7 +40,7 @@ export const RelationCreate = z.object({
   data: Data.optional(),
 }).strict().meta({ id: "RelationCreate" });
 
-export const Step = z.object({
+const Step = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
   do: z.enum(ACTIONS),
   with: z.json().optional(),
@@ -49,7 +49,7 @@ export const Step = z.object({
 }).strict().meta({ id: "Step" });
 
 /** Campos de um workflow, iguais no MCP (`steps`) e no HTTP (`definition.steps`). */
-export const workflowFields = {
+const workflowFields = {
   slug: Slug,
   name: z.string().trim().min(1).max(200),
   visibility: z.enum(VISIBILITIES.filter((v) => v !== "lab") as [string, ...string[]]).optional()
@@ -62,10 +62,12 @@ export const workflowFields = {
   schedule_every_seconds: z.number().int().min(60).optional(),
 };
 export const Steps = z.array(Step).min(1).max(50);
+export const InputSchema = z.record(z.string(), z.json())
+  .describe("JSON Schema (type: object) da entrada: o Lab confere a entrada antes de rodar, e frontends desenham o formulário com ele");
 
 export const WorkflowSave = z.object({
   ...workflowFields,
-  definition: z.object({ steps: Steps }).strict(),
+  definition: z.object({ steps: Steps, input: InputSchema.optional() }).strict(),
 }).strict().meta({ id: "WorkflowSave" });
 
 export const Payload = z.record(z.string(), z.json()).meta({ id: "Payload" });
@@ -87,4 +89,5 @@ export const WorkflowsQuery = z.object({
 export const LimitQuery = z.object({ limit: Limit });
 export const LogQuery = z.object({ limit: Limit, entity: Id.optional() });
 export const SkillQuery = z.object({ format: z.enum(["md", "json"]).optional() });
+export const MeQuery = z.object({ tenant: z.string().trim().min(2).max(48).optional().describe("slug do tenant para o detalhe (padrão: o único ativo)") });
 export const DirectoryQuery = z.object({ kind: z.enum(KINDS).optional(), q: z.string().max(200).optional() });

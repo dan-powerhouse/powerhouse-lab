@@ -13,12 +13,7 @@ Cadastra uma pessoa no tenant.
 
 ## Entradas
 
-| Campo | Uso |
-|---|---|
-| `name` | Nome (obrigatório) |
-| `email` | E-mail |
-| `role` | Papel no tenant, por exemplo owner |
-| `slug` | Identificador curto, opcional |
+O schema `input` de [workflow.json](workflow.json) (JSON Schema): campos, quais são obrigatórios e o formato de cada um. A entrada é conferida antes de a execução começar.
 
 ## Como usar
 

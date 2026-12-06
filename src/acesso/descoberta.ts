@@ -25,7 +25,7 @@ const skillDigest = `sha256:${createHash("sha256").update(publicSkill).digest("h
 const origin = (url: URL) => url.origin;
 
 /** Cabeçalho Link (RFC 8288) que aponta para a descoberta. */
-export const discoveryLinks = (url: URL) =>
+const discoveryLinks = (url: URL) =>
   [
     `<${origin(url)}/.well-known/api-catalog>; rel="api-catalog"`,
     `<${origin(url)}/openapi.json>; rel="service-desc"; type="application/openapi+json"`,

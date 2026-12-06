@@ -13,13 +13,7 @@ Cadastra um agente e liga ao responsável.
 
 ## Entradas
 
-| Campo | Uso |
-|---|---|
-| `name` | Nome (obrigatório) |
-| `owner_id` | Pessoa responsável |
-| `agent_type` | Tipo, por exemplo llm |
-| `model` | Modelo |
-| `slug` | Identificador curto, opcional |
+O schema `input` de [workflow.json](workflow.json) (JSON Schema): campos, quais são obrigatórios e o formato de cada um. A entrada é conferida antes de a execução começar.
 
 ## Como usar
 

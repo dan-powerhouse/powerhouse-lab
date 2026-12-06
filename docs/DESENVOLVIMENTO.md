@@ -61,6 +61,7 @@ docs/                 esta documentação
 | `test/unit.test.ts` | variáveis dos passos, utilitários, vocabulários, registro de passos, superfície RPC |
 | `test/registro.test.ts` | registro, identidades do mini-ID, log, snapshot, workflows, motor (passos, espera, eventos, falha) |
 | `test/http.test.ts` | rotas, tokens, validação, Problem Details, provisionamento completo, comandos admin, cron |
+| `test/eu.test.ts` | `GET /me` e a ferramenta `me` (o mesmo resultado), HTTP com token do mini-ID por papel, schema da entrada dos workflows |
 | `test/descoberta.test.ts` | raiz e `Link`, health, catálogo de APIs, OpenAPI cobrindo toda rota, cartão MCP, índice de SKILLs com digest, CORS, limite de uso, 405 |
 | `test/mcp.test.ts` | metadados, autenticação, papéis (admin do Lab, admin e membro do tenant), todas as ferramentas |
 | `test/skills.test.ts` | padrão Agent Skills, catálogo no R2 lido pelo Agents SDK, fonte única, marcas, versão por execução, SKILL quebrada, capacidades (referência e versão própria), promoção |

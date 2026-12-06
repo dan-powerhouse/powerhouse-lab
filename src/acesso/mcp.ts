@@ -10,10 +10,11 @@ import { KINDS } from "../registro/tipos";
 import { type ErrorCode, ERRORS } from "../shared/erros";
 import { type Env, type Tenant, errorParts, problemResponse, tenantStub } from "../shared/util";
 import { VIEW_HTML, VIEW_VERSION } from "../ui/view.gen";
-import { type Access, type Who, authenticate } from "./auth";
-import { Data, Id, Predicate, RegisterableKind, Steps } from "./esquemas";
+import { type Access, type Who, authenticate, ensurePresence } from "./auth";
+import { describeMe } from "./eu";
+import { Data, Id, InputSchema, Predicate, RegisterableKind, Steps } from "./esquemas";
 import { InviteError, requestInvite } from "./convites";
-import { type Role, isAdmin, runsWorkflow, seesRun, seesWorkflow } from "./papeis";
+import { type Role, isAdmin, runsWorkflow, seesRun, seesWorkflow, workflowSaveDenied } from "./papeis";
 
 // Tela única (MCP Apps): Claude e ChatGPT. A versão no endereço força o host a buscar a tela nova a cada mudança.
 const VIEW_URI = `ui://powerhouse-lab/card-${VIEW_VERSION}.html`;
@@ -90,25 +91,8 @@ function buildServer(env: Env, access: Access, who: Who) {
     if (!t) throw new ToolFailure("TENANT_NOT_FOUND", slug);
     if (!allowed(t.id)) throw new ToolFailure("TENANT_FORBIDDEN", t.slug);
     if (t.status !== "active") throw new ToolFailure("TENANT_INACTIVE", t.status);
-    await ensurePresence(t);
+    await ensurePresence(env, who, t);
     return t;
-  }
-
-  /** Quem chama existe como pessoa em cada tenant que usa, com o mesmo id do mini-ID. */
-  async function ensurePresence(t: Tenant) {
-    try {
-      const seen = await env.DB.prepare("SELECT email, name FROM memberships WHERE user_id = ? AND tenant_id = ?")
-        .bind(sub, t.id).first<{ email: string | null; name: string | null }>();
-      if (seen && seen.email === who.email && seen.name === who.name) return;
-      const r = await tenantStub(env, t.id).syncIdentityPerson({ id: sub, email: who.email, name: who.name, event: seen ? "updated" : "created" });
-      await env.DB.prepare(
-        `INSERT INTO memberships (user_id, tenant_id, entity_id, email, name) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (user_id, tenant_id) DO UPDATE SET entity_id = excluded.entity_id, email = excluded.email,
-           name = excluded.name, synced_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
-      ).bind(sub, t.id, r.entity.id, who.email, who.name).run();
-    } catch (err) {
-      console.error("presença da identidade no tenant falhou", t.slug, err);
-    }
   }
 
   type Stub = ReturnType<typeof tenantStub>;
@@ -240,6 +224,16 @@ function buildServer(env: Env, access: Access, who: Who) {
     return { you: { mini_id: sub, email: who.email, lab_admin: access.labAdmin, role: t ? roleIn(t) : null }, tenants, focus };
   });
 
+  // 1b. Quem sou e o que posso ------------------------------------------
+  tool("me", {
+    title: "Quem sou e o que posso fazer",
+    description:
+      "Seus tenants e seu papel em cada um; para um tenant (o indicado ou o único ativo): o que o papel permite, os tipos que você pode " +
+      "cadastrar e os workflows que pode ver e rodar, cada um com o JSON Schema da entrada. Use para saber o que oferecer antes de agir. " +
+      "É o mesmo resultado de GET /me na API HTTP.",
+    annotations: READ,
+  }, { tenant: tenantArg }, async ({ tenant }) => describeMe(env, { access, who }, tenant));
+
   // 2. Busca -------------------------------------------------------------
   tool("search", {
     title: "Buscar entidades",
@@ -290,7 +284,8 @@ function buildServer(env: Env, access: Access, who: Who) {
     const t = await resolveTenant(tenant);
     requireAdmin(t);
     const stub = tenantStub(env, t.id);
-    const { run_id } = await stub.startRun(`onboard-${kind}`, { ...(fields ?? {}), name, slug, owner_id }, actor);
+    // owner_id não entra no cadastro de pessoa (onboard-person não tem responsável).
+    const { run_id } = await stub.startRun(`onboard-${kind}`, { ...(fields ?? {}), name, slug, ...(kind !== "person" && owner_id ? { owner_id } : {}) }, actor);
     const run = await settle(stub, run_id, 10);
     const made = Object.values((run.output ?? {}) as Record<string, any>)
       .find((v) => v && typeof v === "object" && v.kind === kind && typeof v.id === "string");
@@ -346,7 +341,8 @@ function buildServer(env: Env, access: Access, who: Who) {
       "`description` diz o que faz e quando usar; `instructions` (Markdown) explica para pessoas e agentes. " +
       "Workflows de sistema vêm do catálogo do Lab e não podem ser alterados aqui; editar uma capacidade cria a versão própria do tenant. " +
       "Cada passo: {id, do, with?, if?}. Ações: entity.upsert, entity.archive, relation.create, emit, workflow.run, snapshot, blob.put, http, sleep, wait_for_event. " +
-      "Variáveis: {{input.x}}, {{steps.<id>.campo}}, {{tenant.id}}, {{run.id}}. Gatilho: manual, schedule (schedule_every_seconds ≥ 60) ou event (event_type).",
+      "Variáveis: {{input.x}}, {{steps.<id>.campo}}, {{tenant.id}}, {{run.id}}. Gatilho: manual, schedule (schedule_every_seconds ≥ 60) ou event (event_type). " +
+      "`input` (opcional): JSON Schema (type: object) da entrada; o Lab confere a entrada antes de rodar e frontends desenham o formulário com ele.",
     annotations: WRITE,
   }, {
     tenant: tenantArg,
@@ -360,16 +356,16 @@ function buildServer(env: Env, access: Access, who: Who) {
     event_type: z.string().max(100).optional(),
     schedule_every_seconds: z.number().int().min(60).optional(),
     steps: Steps,
-  }, async ({ tenant, steps, ...w }) => {
+    input: InputSchema.optional(),
+  }, async ({ tenant, steps, input, ...w }) => {
     const t = await resolveTenant(tenant);
     const stub = tenantStub(env, t.id);
     if (!isAdmin(roleIn(t))) {
-      // Membro: só o próprio workflow privado.
       const existing = await stub.getWorkflow(w.slug).catch(() => null);
-      const mine = (x: { visibility: string; owner_id?: string | null }) => x.visibility === "private" && x.owner_id === sub;
-      if (w.visibility !== "private" || (w.owner_id && w.owner_id !== sub) || (existing && !mine(existing))) throw new ToolFailure("FORBIDDEN");
+      const denied = workflowSaveDenied(roleIn(t), sub, w, existing);
+      if (denied) throw new ToolFailure("FORBIDDEN", denied);
     }
-    const wf = await stub.upsertWorkflow({ ...w, owner_id: w.owner_id ?? sub, definition: { steps } } as any, { trusted: false }, actor);
+    const wf = await stub.upsertWorkflow({ ...w, owner_id: w.owner_id ?? sub, definition: { steps, ...(input ? { input } : {}) } } as any, { trusted: false }, actor);
     return {
       tenant: t.slug,
       workflow: { id: wf.id, slug: wf.slug, type: wf.type, visibility: wf.visibility, owner_id: wf.owner_id, trigger: wf.trigger_type, steps: steps.length, skill: wf.skill_key },

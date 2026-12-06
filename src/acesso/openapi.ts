@@ -44,14 +44,14 @@ const Problem = {
 const SECURITY: Record<Route["auth"], Record<string, string[]>[]> = {
   public: [],
   admin: [{ adminToken: [] }],
-  tenant: [{ tenantToken: [] }, { adminToken: [] }],
+  tenant: [{ miniId: [] }, { tenantToken: [] }, { adminToken: [] }],
   person: [{ miniId: [] }],
 };
 
 const AUTH_NOTE: Record<Route["auth"], string> = {
   public: "Sem login.",
   admin: "Só com o secret ADMIN_TOKEN.",
-  tenant: "Token do tenant ou ADMIN_TOKEN.",
+  tenant: "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.",
   person: "Token do mini-ID.",
 };
 

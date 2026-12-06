@@ -5,16 +5,17 @@
 //   tabela de rotas HTTP     → acesso/rotas.ts, com as rotas de:
 //     descoberta pública       acesso/descoberta.ts (+ /openapi.json)
 //     /admin/...               acesso/admin.ts
-//     /t/{tenant}/...          acesso/http.ts
+//     /me e /t/{tenant}/...    acesso/http.ts (papéis: acesso/papeis.ts)
 //   cron (a cada minuto)     → acesso/admin.ts (admin_commands)
 // Classes exportadas para o runtime: TenantDO e os dois Workflows.
 // =====================================================================
 import { adminRoutes, findTenant, processPending } from "./acesso/admin";
 import { publicRoutes } from "./acesso/descoberta";
-import { authorizeTenant, bearer, requireAdmin, tenantRoutes } from "./acesso/http";
+import { authorizeTenant, bearer, personRoutes, requireAdmin, requirePerson, tenantRoutes } from "./acesso/http";
+import { isAdmin } from "./acesso/papeis";
 import { handleMcp } from "./acesso/mcp";
 import { openapiDocument } from "./acesso/openapi";
-import { type Route, match, readInput } from "./acesso/rotas";
+import { type Caller, type Route, match, readInput } from "./acesso/rotas";
 import { ensureCatalog } from "./espacos/catalogo";
 import { AutomationWorkflow } from "./executor/automacao";
 import { ProvisionTenantWorkflow } from "./executor/provisionamento";
@@ -30,7 +31,7 @@ const openapiRoute: Route = {
 };
 
 /** Todas as rotas HTTP. O roteador e o /openapi.json leem esta lista. */
-export const ROUTES: Route[] = [...publicRoutes, openapiRoute, ...adminRoutes, ...tenantRoutes];
+export const ROUTES: Route[] = [...publicRoutes, openapiRoute, ...personRoutes, ...adminRoutes, ...tenantRoutes];
 
 export default {
   async fetch(req, env) {
@@ -67,13 +68,16 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   }
   const r = found.route;
   let tenant: Tenant | undefined;
+  let caller: Caller | undefined;
   if (r.auth === "admin") requireAdmin(req, env);
+  const person = r.auth === "person" ? await requirePerson(req, env) : undefined;
   if (r.auth === "tenant") {
     tenant = await findTenant(env, found.params.tenant!);
-    await authorizeTenant(req, env, tenant);
+    caller = await authorizeTenant(req, env, tenant);
+    if (r.need === "admin" && !isAdmin(caller.role)) throw new HttpError(403, "seu papel neste tenant não permite isso");
   }
   const { query, body } = await readInput(r, req, url);
-  const res = await r.handler({ req, env, url, params: found.params, query, body, tenant });
+  const res = await r.handler({ req, env, url, params: found.params, query, body, tenant, caller, person });
   return req.method === "HEAD" ? new Response(null, res) : res;
 }
 

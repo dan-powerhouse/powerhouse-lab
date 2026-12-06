@@ -48,7 +48,7 @@ describe("MCP: ferramentas", () => {
     await labAdmin(sub);
     const r = await rpcResult(await mcp(await token(sub), "tools/list"));
     expect(r.tools.map((t: any) => t.name)).toEqual([
-      "lab_overview", "search", "get_entity", "register", "update_entity", "relate", "save_workflow", "read_skill",
+      "lab_overview", "me", "search", "get_entity", "register", "update_entity", "relate", "save_workflow", "read_skill",
       "set_workflow_visibility", "run_workflow", "run_status", "invite", "emit_event",
     ]);
   });

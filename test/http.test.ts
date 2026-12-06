@@ -39,8 +39,11 @@ describe("rotas HTTP", () => {
     expect(tok.result.token).toMatch(/^rg_/);
     const h = { authorization: `Bearer ${tok.result.token}` };
     const home = (await (await call(`/t/${slug}`, { headers: h })).json()) as any;
-    expect(home.tenant).toMatchObject({ id: t.id, slug, status: "active" });
-    expect(home.workflows.length).toBe(8);
+    // token de app = admin do tenant: não vê os workflows de sistema, mas cadastra por eles
+    expect(home).toMatchObject({ id: t.id, slug, status: "active", role: "admin", can: { register: true, see_system_workflows: false } });
+    expect(home.workflows.map((w: any) => w.slug).sort()).toEqual(["aprovacao-de-cadastro", "backup-diario"]);
+    expect(home.register.map((r: any) => r.kind).sort()).toEqual(["agent", "app", "machine", "object", "person"]);
+    expect(home.register.find((r: any) => r.kind === "person").input).toMatchObject({ type: "object", required: ["name"] });
     const people = await until(
       async () => ((await (await call(`/t/${slug}/entities?kind=person`, { headers: h })).json()) as any).items,
       (items: any[]) => items.length === 1,

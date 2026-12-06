@@ -171,6 +171,7 @@ export class Espacos {
       instructions: pkg.skill.body.trim(),
       skill_md: pkg.markdown,
       steps: pkg.definition.steps,
+      input: pkg.definition.input ?? null,
     };
   }
 

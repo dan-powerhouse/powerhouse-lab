@@ -1,4 +1,19 @@
 {
+  "input": {
+    "type": "object",
+    "properties": {
+      "entity_id": {
+        "type": "string",
+        "description": "Entidade a arquivar",
+        "minLength": 3,
+        "maxLength": 80
+      }
+    },
+    "required": [
+      "entity_id"
+    ],
+    "additionalProperties": false
+  },
   "steps": [
     {
       "id": "arquivar",
