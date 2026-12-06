@@ -11,7 +11,7 @@ import { KINDS, PREDICATE_RE, STATUSES } from "../registro/tipos";
 export const Id = z.string().trim().min(3).max(80).describe("id de uma entidade (vem de uma busca ou de um resultado anterior)");
 export const Slug = z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).describe("identificador curto: minúsculas, números e hífen");
 export const Predicate = z.string().regex(PREDICATE_RE).describe("verbo da relação em snake_case, ex.: responde_a, opera, pertence_a, usa");
-export const Data = z.record(z.string(), z.json()).describe("dados livres; ao editar, são mesclados e um campo com null é apagado");
+export const Data = z.record(z.string(), z.unknown()).describe("dados livres; ao editar, são mesclados e um campo com null é apagado");
 const REGISTERABLE = KINDS.filter((k) => k !== "workflow") as Exclude<(typeof KINDS)[number], "workflow">[];
 export const RegisterableKind = z.enum(REGISTERABLE as [string, ...string[]]);
 const EditableStatus = z.enum(STATUSES.filter((s) => s !== "archived") as [string, ...string[]]);
@@ -43,7 +43,7 @@ export const RelationCreate = z.object({
 const Step = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
   do: z.enum(ACTIONS),
-  with: z.json().optional(),
+  with: z.unknown().optional(),
   if: z.string().optional(),
   retries: z.number().int().min(0).max(10).optional(),
 }).strict().meta({ id: "Step" });
@@ -62,7 +62,7 @@ const workflowFields = {
   schedule_every_seconds: z.number().int().min(60).optional(),
 };
 export const Steps = z.array(Step).min(1).max(50);
-export const InputSchema = z.record(z.string(), z.json())
+export const InputSchema = z.record(z.string(), z.unknown())
   .describe("JSON Schema (type: object) da entrada: o Lab confere a entrada antes de rodar, e frontends desenham o formulário com ele");
 
 export const WorkflowSave = z.object({
@@ -70,7 +70,7 @@ export const WorkflowSave = z.object({
   definition: z.object({ steps: Steps, input: InputSchema.optional() }).strict(),
 }).strict().meta({ id: "WorkflowSave" });
 
-export const Payload = z.record(z.string(), z.json()).meta({ id: "Payload" });
+export const Payload = z.record(z.string(), z.unknown()).meta({ id: "Payload" });
 
 // Consultas (query string) -------------------------------------------------
 

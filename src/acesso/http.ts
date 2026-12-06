@@ -1,8 +1,8 @@
 // =====================================================================
 // POWERHOUSE LAB · API HTTP
 // Quem pode entrar (ADMIN_TOKEN, token do tenant ou pessoa do mini-ID) e as
-// rotas /t/{tenant} e /me. As rotas entram na tabela de ./rotas.ts, que
-// também gera o /openapi.json. O que cada papel vê e faz: ./papeis.ts.
+// rotas /t/{tenant} e /me. Registradas em ./api.ts (Hono + chanfana, que
+// também gera o /openapi.json). O que cada papel vê e faz: ./papeis.ts.
 // =====================================================================
 import { type Env, HttpError, type Tenant, json, sha256, tenantStub } from "../shared/util";
 import { ensurePresence, isJwt, verifyPerson } from "./auth";
@@ -11,7 +11,7 @@ import {
 } from "./esquemas";
 import { describeMe, tenantView } from "./eu";
 import { runsWorkflow, seesRun, seesWorkflow, workflowSaveDenied } from "./papeis";
-import type { Caller, Ctx, Route } from "./rotas";
+import type { Caller, Ctx, LabRoute } from "./endpoint";
 
 export const bearer = (req: Request) => req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || null;
 const isAdminToken = (req: Request, env: Env) => !!env.ADMIN_TOKEN && sha256(bearer(req) ?? "") === sha256(env.ADMIN_TOKEN);
@@ -77,9 +77,9 @@ async function visibleWorkflow(c: Ctx, ref: string) {
 }
 
 const T = "/t/{tenant}";
-const tenantRoute = (r: Omit<Route, "auth">): Route => ({ ...r, auth: "tenant", path: `${T}${r.path}` });
+const tenantRoute = (r: Omit<LabRoute, "auth">): LabRoute => ({ ...r, auth: "tenant", path: `${T}${r.path}` });
 
-export const personRoutes: Route[] = [
+export const personRoutes: LabRoute[] = [
   {
     method: "GET", path: "/me", auth: "person", tag: "Eu", summary: "Quem sou e o que posso fazer",
     description:
@@ -91,7 +91,7 @@ export const personRoutes: Route[] = [
   },
 ];
 
-export const tenantRoutes: Route[] = [
+export const tenantRoutes: LabRoute[] = [
   tenantRoute({
     method: "GET", path: "", tag: "Tenant", summary: "O tenant e o que quem chama pode fazer nele",
     description: "Mesmo formato do `tenant` de GET /me: permissões, cadastros e workflows visíveis com o schema da entrada.",

@@ -126,11 +126,11 @@ Versão = os 16 primeiros caracteres do sha256 de `SKILL.md` + `workflow.json`. 
 
 ## 4. API HTTP — Já construído
 
-**O contrato é o `/openapi.json`** (OpenAPI 3.1). Ele é gerado da tabela de rotas (`src/acesso/rotas.ts`) e dos esquemas Zod que validam cada entrada (`src/acesso/esquemas.ts`): rota nova só existe se estiver na tabela, e aparece documentada sozinha. Os mesmos esquemas valem no MCP.
+**O contrato é o `/openapi.json`** (OpenAPI 3.1), com a tela navegável em `/docs`. Quem gera e valida é o **chanfana** (biblioteca da Cloudflare sobre o Hono), a partir das rotas declaradas em `src/acesso/` e dos esquemas Zod de `src/acesso/esquemas.ts`: rota nova aparece documentada sozinha. Os mesmos esquemas valem no MCP.
 
 | Grupo | Rotas | Quem chama |
 |---|---|---|
-| Descoberta | `/`, `/health`, `/openapi.json`, `/.well-known/api-catalog`, `/.well-known/mcp/server-card.json`, `/.well-known/agent-skills/index.json`, `/.well-known/oauth-protected-resource[/mcp]` | qualquer um, sem login |
+| Descoberta | `/`, `/health`, `/openapi.json`, `/docs`, `/.well-known/api-catalog`, `/.well-known/mcp/server-card.json`, `/.well-known/agent-skills/index.json`, `/.well-known/oauth-protected-resource[/mcp]` | qualquer um, sem login |
 | Admin | `/admin/tenants`, `/admin/directory`, `/admin/commands` (§6) | `ADMIN_TOKEN` |
 | Eu | `/me` | token do mini-ID |
 | Tenant | `/t/{tenant}/...`: o tenant e o que posso nele, entidades, arquivo, relações, cadastro (`onboard`), workflows, SKILL, execuções, eventos, log | token do mini-ID (vale o papel da pessoa), token de app do tenant (vale como admin do tenant) ou `ADMIN_TOKEN` (admin do Lab); tenant `active` (senão 423) |

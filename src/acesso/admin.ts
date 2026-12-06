@@ -10,7 +10,7 @@ import {
 import { z } from "zod";
 import { ensureCatalog } from "../espacos/catalogo";
 import { DirectoryQuery } from "./esquemas";
-import type { Route } from "./rotas";
+import type { LabRoute } from "./endpoint";
 
 export const COMMANDS = [
   "provision_tenant", "suspend_tenant", "resume_tenant", "grant_capability", "revoke_capability",
@@ -121,11 +121,11 @@ export async function processPending(env: Env) {
 
 const AdminCommand = z.object({
   command: z.enum(COMMANDS),
-  args: z.record(z.string(), z.json()).optional(),
+  args: z.record(z.string(), z.unknown()).optional(),
 }).strict().meta({ id: "AdminCommand" });
 
-/** Rotas /admin (secret ADMIN_TOKEN). Entram na tabela de ./rotas.ts. */
-export const adminRoutes: Route[] = [
+/** Rotas /admin (secret ADMIN_TOKEN). Registradas em ./api.ts. */
+export const adminRoutes: LabRoute[] = [
   {
     method: "GET", path: "/admin/tenants", auth: "admin", tag: "Admin", summary: "Tenants com contagem por tipo",
     handler: async (c) => {

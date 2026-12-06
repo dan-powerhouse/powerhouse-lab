@@ -119,9 +119,7 @@ describe("rotas HTTP", () => {
     const nf = await call(`/t/${slug}/xyz`, { headers: h });
     expect(nf.status).toBe(404);
     expect(((await nf.json()) as any).code).toBe("NOT_FOUND");
-    const wrongMethod = await call(`/t/${slug}/runs`, { method: "POST", headers: h });
-    expect(wrongMethod.status).toBe(405);
-    expect(wrongMethod.headers.get("allow")).toBe("GET");
+    expect((await call(`/t/${slug}/runs`, { method: "POST", headers: h })).status).toBe(404);
 
     await admin("suspend_tenant", { tenant: slug });
     expect((await call(`/t/${slug}`, { headers: h })).status).toBe(423);

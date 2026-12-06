@@ -10,7 +10,7 @@ import { type Role, permissions, runsWorkflow, seesWorkflow } from "./papeis";
 type TenantRow = Tenant & { role: Role };
 
 /** Tenants a que a pessoa tem acesso, com o papel em cada um. */
-export async function tenantsOf(env: Env, person: Person): Promise<TenantRow[]> {
+async function tenantsOf(env: Env, person: Person): Promise<TenantRow[]> {
   const { results } = await env.DB.prepare("SELECT id, slug, name, status FROM tenants WHERE status <> 'deleted' ORDER BY slug").all<Tenant>();
   return results
     .filter((t) => person.access.labAdmin || person.access.tenants.has(t.id))

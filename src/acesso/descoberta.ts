@@ -5,7 +5,7 @@
 //   /                                  ponto de partida, com cabeçalho Link
 //   /health                            situação
 //   /.well-known/api-catalog           catálogo das APIs (RFC 9727)
-//   /openapi.json                      contrato HTTP (gerado da tabela de rotas)
+//   /openapi.json e /docs              contrato HTTP (chanfana, em ./api.ts)
 //   /.well-known/mcp/server-card.json  o servidor MCP
 //   /.well-known/agent-skills/...      a SKILL pública "como usar o Lab"
 // SKILLs de sistema e dos tenants não entram aqui: têm visibilidade e
@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import publicSkill from "../../skills/publicas/powerhouse-lab/SKILL.md";
 import { json } from "../shared/util";
 import { protectedResourceMetadata } from "./auth";
-import type { Route } from "./rotas";
+import type { LabRoute } from "./endpoint";
 
 export const LAB_VERSION = "1.0.0";
 const DOCS = "https://github.com/dan-powerhouse/powerhouse-lab/tree/main/docs";
@@ -36,7 +36,7 @@ const discoveryLinks = (url: URL) =>
 
 const cached = (seconds: number) => ({ "cache-control": `public, max-age=${seconds}` });
 
-export const publicRoutes: Route[] = [
+export const publicRoutes: LabRoute[] = [
   {
     method: "GET", path: "/", auth: "public", tag: "Descoberta", summary: "Ponto de partida",
     handler: (c) =>

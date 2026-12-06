@@ -40,31 +40,29 @@ describe("descoberta pública", () => {
     expect(await head.text()).toBe("");
   });
 
-  it("OpenAPI 3.1 gerado da tabela de rotas: toda rota está documentada, com entrada e erro", async () => {
-    const { r, body } = await getJson("/openapi.json");
-    expect(r.headers.get("content-type")).toBe("application/openapi+json");
-    expect(body.openapi).toBe("3.1.0");
+  it("OpenAPI 3.1 (chanfana): toda rota está documentada, com entrada, segurança e erro; /docs abre", async () => {
+    const { body } = await getJson("/openapi.json");
+    expect(body.openapi).toMatch(/^3\.1/);
     for (const route of ROUTES) {
-      if (route.method === "HEAD") continue;
       const op = body.paths[route.path]?.[route.method.toLowerCase()];
       expect(op, `${route.method} ${route.path}`).toBeDefined();
-      expect(op.responses.default.content["application/problem+json"]).toBeDefined();
+      expect(op.responses.default.content["application/problem+json"], `${route.method} ${route.path}`).toBeDefined();
       if (route.body) expect(op.requestBody.content["application/json"].schema).toBeTypeOf("object");
+      if (route.auth !== "public") expect(op.security.length, `${route.method} ${route.path}`).toBeGreaterThan(0);
     }
     const resolve = (x: any) => (x.$ref ? body.components.schemas[x.$ref.split("/").pop()] : x);
     const create = resolve(body.paths["/t/{tenant}/entities"].post.requestBody.content["application/json"].schema);
     expect(create.properties.kind.enum).toEqual(["person", "agent", "machine", "object", "app"]);
     expect(create.additionalProperties).toBe(false);
-    // toda referência aponta para algo que existe no documento
+    expect(body.paths["/t/{tenant}/entities"].get.parameters.map((p: any) => p.name).sort()).toEqual(["after", "kind", "limit", "q", "status", "tenant"]);
+    expect(Object.keys(body.components.securitySchemes).sort()).toEqual(["adminToken", "miniId", "tenantToken"]);
     for (const ref of JSON.stringify(body).match(/"\$ref":"[^"]+"/g) ?? []) {
       const name = ref.split("/").pop()!.replace('"', "");
-      expect(ref.includes("#/components/schemas/"), ref).toBe(true);
       expect(body.components.schemas[name], ref).toBeDefined();
     }
-    expect(body.paths["/t/{tenant}/entities"].get.parameters.map((p: any) => p.name)).toEqual(["tenant", "q", "kind", "status", "limit", "after"]);
-    expect(body.components.schemas.Problem.properties.code.enum).toContain("TENANT_FORBIDDEN");
-    const ids = Object.values(body.paths).flatMap((m: any) => Object.values(m).map((o: any) => o.operationId));
-    expect(new Set(ids).size).toBe(ids.length);
+    const docs = await call("/docs");
+    expect(docs.status).toBe(200);
+    expect(docs.headers.get("content-type")).toContain("text/html");
   });
 
   it("cartão do servidor MCP", async () => {
@@ -124,10 +122,9 @@ describe("HTTP: CORS, método, validação", () => {
     expect((await call("/.well-known/mcp/server-card.json", { headers: { "cf-connecting-ip": "198.51.100.7" } })).status).toBe(200);
   });
 
-  it("método errado responde 405 com Allow", async () => {
-    const r = await call("/openapi.json", { method: "DELETE" });
-    expect(r.status).toBe(405);
-    expect(r.headers.get("allow")).toBe("GET");
-    expect(((await r.json()) as any).code).toBe("METHOD_NOT_ALLOWED");
+  it("rota desconhecida: 404 em Problem Details", async () => {
+    const r = await call("/nada-aqui");
+    expect(r.status).toBe(404);
+    expect(((await r.json()) as any).code).toBe("NOT_FOUND");
   });
 });

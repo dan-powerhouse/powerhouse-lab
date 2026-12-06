@@ -45,8 +45,8 @@ A lista única de tarefas do Powerhouse Lab. Inclui todo o backend de que o fron
 
 Qualquer frontend se monta lendo o Lab, sem rota fixa no código.
 
-- [x] Descoberta pública: `/.well-known/api-catalog` (RFC 9727), `/openapi.json` (OpenAPI 3.1 gerado da tabela de rotas e dos esquemas Zod), cartão MCP, índice de SKILLs com a SKILL pública do Lab, `/health`, cabeçalho `Link` na raiz
-- [x] Tabela única de rotas HTTP com entrada validada; esquemas compartilhados com o MCP
+- [x] Descoberta pública: `/.well-known/api-catalog` (RFC 9727), `/openapi.json` e `/docs` (OpenAPI 3.1 pelo chanfana), cartão MCP, índice de SKILLs com a SKILL pública do Lab, `/health`, cabeçalho `Link` na raiz
+- [x] API HTTP em Hono + chanfana (sem roteador nem gerador de OpenAPI próprios); esquemas compartilhados com o MCP
 - [x] Erros HTTP em Problem Details (RFC 9457) com o mesmo vocabulário de códigos do MCP
 - [x] CORS por lista de origens; limite de uso nativo (Workers Rate Limiting)
 - [x] `GET /me` (HTTP) e a ferramenta `me` (MCP), com o mesmo resultado: quem sou, tenants, papel, permissões, o que posso cadastrar e rodar, com os schemas dos formulários

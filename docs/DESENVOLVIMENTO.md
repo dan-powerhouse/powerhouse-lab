@@ -1,5 +1,7 @@
 # Desenvolvimento
 
+> **Regra de base: não escrever infraestrutura.** Antes de qualquer código que não seja do domínio (roteador, fila, agendador, validador, migração, cache, autenticação, motor de execução), procure o produto pronto: Cloudflare primeiro (Workers, Workflows, Queues, Durable Objects, D1, R2, Rate Limiting, Dynamic Workers, Agents SDK, Code Mode), depois bibliotecas padrão do ecossistema (Hono, chanfana, Zod). Código nosso é só o domínio: registro, papéis, SKILLs, log encadeado e as regras de cada tenant. Todo PR diz qual produto pronto foi considerado.
+
 ## Requisitos
 
 Node 22. Tudo roda local: os testes e o `wrangler dev` simulam D1, R2, Durable Objects e Workflows.
@@ -23,7 +25,7 @@ Node 22. Tudo roda local: os testes e o `wrangler dev` simulam D1, R2, Durable O
 ```
 src/
   index.ts            entrada: só roteamento
-  acesso/             rotas.ts (tabela de rotas), esquemas.ts, http.ts, admin.ts, descoberta.ts, openapi.ts,
+  acesso/             api.ts (app Hono + chanfana), endpoint.ts (declarar uma rota), esquemas.ts, http.ts, admin.ts, descoberta.ts,
                       mcp.ts, auth.ts, papeis.ts, convites.ts
   registro/           registro.ts, tipos.ts, schema.sql
   espacos/            espacos.ts, skills.ts, catalogo.ts, validacao.ts, tipos.ts, schema.sql
@@ -47,7 +49,7 @@ docs/                 esta documentação
 - **Dependência entre módulos** passa pelo construtor (ganchos ligados no `TenantDO`), nunca por import circular de instância.
 - **Vocabulário no módulo dono:** `KINDS`/`STATUSES` em `registro/tipos.ts`, `VISIBILITIES` e `TRIGGERS` em `espacos/tipos.ts`, `ACTIONS` em `executor/passos.ts`, `COMMANDS` em `acesso/admin.ts`.
 - **Papéis:** quem vê e faz o quê fica só em `acesso/papeis.ts`.
-- **Rota HTTP nova** entra na tabela (`acesso/rotas.ts` e as listas de `http.ts`, `admin.ts`, `descoberta.ts`), com o esquema de entrada em `acesso/esquemas.ts`. O roteador e o `/openapi.json` leem a mesma tabela.
+- **Rota HTTP nova** entra numa das listas de `http.ts`, `admin.ts` ou `descoberta.ts`, com o esquema de entrada em `acesso/esquemas.ts`. O `api.ts` registra no Hono pelo chanfana, que valida e documenta.
 - **Erro novo** entra em `shared/erros.ts`: o código vale no MCP e no HTTP.
 - **Erros** com `HttpError(status, mensagem)`; a mensagem é para pessoas, em português.
 - **Toda escrita** passa por `core.log(...)` com o `actor` certo.

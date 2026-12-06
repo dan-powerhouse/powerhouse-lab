@@ -24,8 +24,8 @@ O `TenantDO` de cada tenant é a fonte da verdade daquele tenant. O D1 guarda o 
 | Workflows como SKILLs (padrão Agent Skills), lidos pelo motor, pelo MCP e por agentes | `src/espacos/skills.ts` | Já construído |
 | Workflows de sistema, do tenant e de usuário: uma SKILL em um lugar só, com marcas de visibilidade | `src/espacos/` | Já construído |
 | MCP com leitura e escrita no registro e no executor | `src/acesso/mcp.ts` | Já construído |
-| API HTTP numa tabela de rotas, com entrada validada, erros RFC 9457, CORS e limite de uso | `src/acesso/rotas.ts`, `http.ts`, `esquemas.ts` | Já construído |
-| Descoberta pública: catálogo de APIs (RFC 9727), OpenAPI 3.1 gerado, cartão MCP, índice de SKILLs | `src/acesso/descoberta.ts`, `openapi.ts` | Já construído |
+| API HTTP: **Hono** (rotas, CORS, erros) + **chanfana** (validação e OpenAPI) + **Workers Rate Limiting**, com as regras do Lab | `src/acesso/api.ts`, `endpoint.ts`, `http.ts`, `esquemas.ts` | Já construído |
+| Descoberta pública: catálogo de APIs (RFC 9727), OpenAPI 3.1 e tela `/docs` (chanfana), cartão MCP, índice de SKILLs | `src/acesso/descoberta.ts` | Já construído |
 | Despachante: envia uma tarefa a uma entidade (passo `ask`) | `src/despachante/` | A construir (Fase 2b) |
 | Fila geral, vista pela fila pessoal de cada pessoa ou agente | `src/fila/` | A construir (Fase 2b) |
 | API da Queue (`/q`) e frontend humano | `src/acesso/`, repo Queue | A construir (Fases 3 e 4) |

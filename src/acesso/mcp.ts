@@ -279,7 +279,7 @@ function buildServer(env: Env, access: Access, who: Who) {
     name: z.string().trim().min(1).max(200),
     slug: z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).optional(),
     owner_id: id.optional().describe("id da pessoa responsável"),
-    fields: z.record(z.string(), z.json()).optional(),
+    fields: z.record(z.string(), z.unknown()).optional(),
   }, async ({ tenant, kind, name, slug, owner_id, fields }) => {
     const t = await resolveTenant(tenant);
     requireAdmin(t);
