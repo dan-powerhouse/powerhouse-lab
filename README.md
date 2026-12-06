@@ -12,8 +12,9 @@ Registry multitenant e motor de execução de processos na Cloudflare. Guarda **
 |---|---|---|
 | Worker `powerhouse-lab` | Workers (domínio `lab.danpowerhouse.com`) | Já construído |
 | `TenantDO`: um banco por tenant | Durable Object com SQLite | Já construído |
-| `powerhouse-lab-control`: tenants, diretório, catálogos, operadores | D1 | Já construído |
+| `powerhouse-lab-control`: tenants, diretório, capacidades concedidas, operadores | D1 | Já construído |
 | `powerhouse-lab-blobs`: arquivos, snapshots, saídas | R2 | Já construído |
+| `powerhouse-lab-skills`: todos os workflows como SKILLs (padrão Agent Skills) | R2 | Já construído |
 | `powerhouse-lab-automation`: motor de workflows | Workflows | Já construído |
 | `powerhouse-lab-provision-tenant`: cria tenant | Workflows | Já construído |
 | Cron `* * * * *`: fila de comandos do admin | Cron Triggers | Já construído |
@@ -25,12 +26,13 @@ Registry multitenant e motor de execução de processos na Cloudflare. Guarda **
 | `src/index.ts` | Entrada do Worker: só roteamento | — | Já construído |
 | `src/acesso/` | MCP, autenticação mini-ID, admin, API HTTP | D1: `operators`, `identities`, `identity_tenants`, `api_tokens`, `admin_commands` | Já construído |
 | `src/registro/` | Entidades e relações | `entities`, `relations` | Já construído |
-| `src/espacos/` | Definições de workflow por escopo | `workflows` | Já construído |
+| `src/espacos/` | Workflows como SKILLs, cada uma num lugar só (sistema, catálogo, tenant), com marcas de visibilidade | `workflows` (instalação); R2 `powerhouse-lab-skills` | Já construído |
 | `src/executor/` | Motor, tipos de passo, execuções, gatilhos e agenda | `runs`, `waits` | Já construído |
 | `src/tenant/` | `TenantDO`: hospeda os módulos, log encadeado | `meta`, `events` | Já construído |
-| `src/shared/` | Ambiente, erros, ids, plano de controle | D1: `tenants`, `directory`, catálogos | Já construído |
-| `src/despachante/` | Entrega tarefas a entidades (passo `ask`) | `tasks` | A construir (Fase 2) |
-| `src/fila/` | Fila geral e fila pessoal | `tasks` (leitura), respostas | A construir (Fase 2) |
+| `src/shared/` | Ambiente, erros, ids, plano de controle | D1: `tenants`, `directory`, `tenant_capabilities` | Já construído |
+| `skills/` | Catálogo do Lab: SKILLs de sistema (`system/`) e capacidades (`catalog/`) | — | Já construído |
+| `src/despachante/` | Entrega tarefas a entidades (passo `ask`) | `tasks` | A construir (Fase 2b) |
+| `src/fila/` | Fila geral e fila pessoal | `tasks` (leitura), respostas | A construir (Fase 2b) |
 | `src/comunicador/` | Conversas entre pessoas, agentes, máquinas, workflows e apps | a definir | A construir (Fase 4) |
 
 ## Documentação

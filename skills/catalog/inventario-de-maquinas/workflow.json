@@ -1,0 +1,25 @@
+{
+  "steps": [
+    {
+      "id": "ficha",
+      "do": "entity.upsert",
+      "with": {
+        "kind": "object",
+        "slug": "ficha-{{input.event.payload.entity_id}}",
+        "name": "Ficha {{input.event.payload.entity_id}}",
+        "data": {
+          "tipo": "ficha_de_inventario"
+        }
+      }
+    },
+    {
+      "id": "ligar",
+      "do": "relation.create",
+      "with": {
+        "from": "{{steps.ficha.id}}",
+        "predicate": "descreve",
+        "to": "{{input.event.payload.entity_id}}"
+      }
+    }
+  ]
+}

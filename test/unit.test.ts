@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, COMMANDS, HttpError, KINDS, SCOPES, cleanError, errorResponse, eventKey, render, splitSql } from "./src";
+import { ACTIONS, COMMANDS, HttpError, KINDS, VISIBILITIES, cleanError, errorResponse, eventKey, render, splitSql } from "./src";
 
 describe("render (variáveis dos passos)", () => {
   const ctx = { input: { n: 2, obj: { a: 1 }, s: "x" }, tenant: { id: "tnt_1" }, run: { id: "run_1" }, steps: { p: { id: "per_1" } } };
@@ -46,7 +46,7 @@ describe("utilitários", () => {
 
   it("vocabulários", () => {
     expect([...KINDS]).toEqual(["person", "agent", "machine", "object", "app", "workflow"]);
-    expect([...SCOPES]).toEqual(["system", "capability", "operation", "personal"]);
+    expect([...VISIBILITIES]).toEqual(["lab", "admins", "members", "private"]);
     expect([...ACTIONS]).toEqual([
       "entity.upsert", "entity.archive", "relation.create", "emit", "workflow.run",
       "snapshot", "blob.put", "http", "sleep", "wait_for_event",
@@ -69,7 +69,7 @@ describe("contratos internos", () => {
     const methods = Object.getOwnPropertyNames(TenantDO.prototype).filter((m) => m !== "constructor").sort();
     expect(methods).toEqual([
       "alarm", "archiveEntity", "disableWorkflow", "emit", "events", "finishRun", "getEntity", "getRun", "getWorkflow",
-      "init", "installFromCatalog", "listEntities", "listRuns", "listWorkflows", "registerWait", "relate", "setBlob",
+      "init", "installSkill", "listEntities", "listRuns", "listWorkflows", "readSkill", "registerWait", "relate", "setBlob", "setVisibility",
       "snapshot", "startRun", "syncIdentityPerson", "unrelate", "upsertEntity", "upsertWorkflow", "verifyLog", "waitsOf",
     ]);
   });

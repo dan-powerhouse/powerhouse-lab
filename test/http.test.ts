@@ -85,14 +85,18 @@ describe("rotas HTTP", () => {
     const relId = ((await rel.json()) as any).id;
     expect((await call(`/t/${slug}/relations/${relId}`, { method: "DELETE", headers: h })).status).toBe(200);
 
-    const wf = await post("/workflows", { slug: "ola", name: "Olá", scope: "operation", definition: { steps: [{ id: "a", do: "emit", with: { type: "ola" } }] } });
+    const wf = await post("/workflows", { slug: "ola", name: "Olá", visibility: "members", definition: { steps: [{ id: "a", do: "emit", with: { type: "ola" } }] } });
     expect(wf.status).toBe(201);
     const run = await call(`/t/${slug}/workflows/ola/run`, { method: "POST", headers: h });
     expect(run.status).toBe(202);
     expect(((await run.json()) as any).workflow).toBe("ola");
     const runs = (await (await call(`/t/${slug}/runs?limit=5`, { headers: h })).json()) as any[];
     expect(runs[0].workflow_slug).toBe("ola");
-    expect((await (await call(`/t/${slug}/workflows?scope=operation`, { headers: h })).json()) as any[]).toHaveLength(1);
+    expect((await (await call(`/t/${slug}/workflows?visibility=members`, { headers: h })).json()) as any[]).toHaveLength(1);
+    const md = await call(`/t/${slug}/workflows/ola/skill`, { headers: h });
+    expect(md.headers.get("content-type")).toContain("text/markdown");
+    expect(await md.text()).toContain("name: ola");
+    expect(((await (await call(`/t/${slug}/workflows/ola/skill?format=json`, { headers: h })).json()) as any).steps[0].do).toBe("emit");
     expect(((await (await call(`/t/${slug}/workflows/ola`, { method: "DELETE", headers: h })).json()) as any).enabled).toBe(false);
 
     const ev = (await (await post("/events/coisa.feita", { entity_id: e.id })).json()) as any;

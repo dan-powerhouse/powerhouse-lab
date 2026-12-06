@@ -18,6 +18,8 @@ jobs:
       - run: npm run check
       # A tela dos cards (src/ui/view.gen.ts) é gerada e commitada: tem que bater com ui/.
       - run: npm run check:ui
+      # O catálogo de SKILLs (skills/) entra no Worker por src/espacos/catalogo.gen.ts: tem que bater.
+      - run: npm run check:skills
       # Testes no runtime Workers (Durable Objects, Workflows, D1 e R2 locais).
       - run: npm test
       - run: npm audit --audit-level=high

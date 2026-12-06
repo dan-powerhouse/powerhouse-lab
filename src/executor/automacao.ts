@@ -1,7 +1,7 @@
 // =====================================================================
 // POWERHOUSE LAB · MOTOR DE AUTOMAÇÃO
-// Executa qualquer workflow declarado em JSON (sistema, capacidade,
-// funcionamento ou pessoal) como uma instância de Cloudflare Workflows.
+// Executa qualquer workflow (uma SKILL: os passos de workflow.json) como uma
+// instância de Cloudflare Workflows, na versão da SKILL em que começou.
 // Os tipos de passo ficam em ./passos.ts.
 // =====================================================================
 
@@ -10,7 +10,15 @@ import type { StepDefinition } from "../espacos/tipos";
 import { type Env, eventKey, tenantStub } from "../shared/util";
 import { act } from "./passos";
 
-type RunParams = { tenantId: string; workflowId: string; runId: string; input: Record<string, unknown> };
+type RunParams = {
+  tenantId: string;
+  workflowId: string;
+  runId: string;
+  input: Record<string, unknown>;
+  /** Passos da SKILL na versão em que a execução começou (execuções antigas não têm e leem do tenant). */
+  definition?: { steps: StepDefinition[] };
+  skill?: { key: string; version: string };
+};
 type Ctx = { input: unknown; tenant: { id: string }; run: { id: string }; steps: Record<string, unknown> };
 
 const WHOLE = /^\{\{\s*([\w.]+)\s*\}\}$/;
@@ -38,13 +46,13 @@ const truthy = (v: unknown) => !(v === undefined || v === null || v === "" || v 
 
 export class AutomationWorkflow extends WorkflowEntrypoint<Env, RunParams> {
   async run(event: WorkflowEvent<RunParams>, step: WorkflowStep) {
-    const { tenantId, workflowId, runId, input } = event.payload;
+    const { tenantId, workflowId, runId, input, definition } = event.payload;
     const tenant = tenantStub(this.env, tenantId);
     const actor = `run:${runId}`;
 
     const steps: StepDefinition[] = await step.do("carregar definição", async (): Promise<any> => {
-      const wf = await tenant.getWorkflow(workflowId);
-      return wf.definition.steps;
+      if (definition) return definition.steps;
+      return (await tenant.readSkill(workflowId)).steps;
     });
 
     const ctx: Ctx = { input, tenant: { id: tenantId }, run: { id: runId }, steps: {} };

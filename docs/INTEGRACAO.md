@@ -63,4 +63,4 @@ Assinatura do card: raio + **POWERHOUSE LAB** em vetor (`ui/brand/powerhouse-lab
 
 1. Acrescente o nome em `ACTIONS` e o handler em `ACTION_HANDLERS` (`src/executor/passos.ts`).
 2. O handler recebe `{env, tenant, tenantId, actor}` e os argumentos já renderizados; o retorno vira `{{steps.<id>}}`.
-3. Escreva o teste e documente em [CONTRATOS.md §2](CONTRATOS.md#2-definição-de-workflow--já-construído).
+3. Escreva o teste e documente em [CONTRATOS.md §2](CONTRATOS.md#2-workflows-passos-e-skill--já-construído).

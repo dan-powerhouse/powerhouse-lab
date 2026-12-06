@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "id": "arquivar",
+      "do": "entity.archive",
+      "with": {
+        "id": "{{input.entity_id}}"
+      }
+    },
+    {
+      "id": "avisar",
+      "do": "emit",
+      "with": {
+        "type": "entity.offboarded",
+        "payload": {
+          "entity_id": "{{input.entity_id}}"
+        }
+      }
+    }
+  ]
+}

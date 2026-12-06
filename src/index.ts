@@ -11,6 +11,7 @@ import { adminRoutes, findTenant, processPending } from "./acesso/admin";
 import { protectedResourceMetadata } from "./acesso/auth";
 import { authorizeTenant, requireAdmin, tenantRoutes } from "./acesso/http";
 import { handleMcp } from "./acesso/mcp";
+import { ensureCatalog } from "./espacos/catalogo";
 import { AutomationWorkflow } from "./executor/automacao";
 import { ProvisionTenantWorkflow } from "./executor/provisionamento";
 import { type Env, HttpError, ensureControlPlane, errorResponse, json } from "./shared/util";
@@ -21,14 +22,14 @@ export { TenantDO, ProvisionTenantWorkflow, AutomationWorkflow };
 export default {
   async fetch(req, env) {
     try {
-      await ensureControlPlane(env);
+      await Promise.all([ensureControlPlane(env), ensureCatalog(env)]);
       return await route(req, env);
     } catch (err) {
       return errorResponse(err);
     }
   },
   async scheduled(_controller, env) {
-    await ensureControlPlane(env);
+    await Promise.all([ensureControlPlane(env), ensureCatalog(env)]);
     await processPending(env);
   },
 } satisfies ExportedHandler<Env>;

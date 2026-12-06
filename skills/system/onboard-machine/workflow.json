@@ -1,0 +1,38 @@
+{
+  "steps": [
+    {
+      "id": "maquina",
+      "do": "entity.upsert",
+      "with": {
+        "kind": "machine",
+        "slug": "{{input.slug}}",
+        "name": "{{input.name}}",
+        "owner_id": "{{input.owner_id}}",
+        "data": {
+          "hostname": "{{input.hostname}}",
+          "location": "{{input.location}}"
+        }
+      }
+    },
+    {
+      "id": "operador",
+      "if": "{{input.owner_id}}",
+      "do": "relation.create",
+      "with": {
+        "from": "{{steps.maquina.id}}",
+        "predicate": "operada_por",
+        "to": "{{input.owner_id}}"
+      }
+    },
+    {
+      "id": "avisar",
+      "do": "emit",
+      "with": {
+        "type": "machine.onboarded",
+        "payload": {
+          "entity_id": "{{steps.maquina.id}}"
+        }
+      }
+    }
+  ]
+}

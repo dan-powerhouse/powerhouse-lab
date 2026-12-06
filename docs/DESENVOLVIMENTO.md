@@ -13,6 +13,8 @@ Node 22. Tudo roda local: os testes e o `wrangler dev` simulam D1, R2, Durable O
 | `npm test` | testes com `@cloudflare/vitest-plugin`, dentro do runtime Workers |
 | `npm run build:ui` | gera `src/ui/view.gen.ts` a partir de `ui/` |
 | `npm run check:ui` | gera e falha se `src/ui/view.gen.ts` não estiver commitado igual |
+| `npm run build:skills` | gera `src/espacos/catalogo.gen.ts` a partir de `skills/` e formata cada `workflow.json` |
+| `npm run check:skills` | o mesmo, e falha se algo mudou sem commit |
 | `npm run dev` | Worker local |
 | `npx wrangler deploy --dry-run --outdir .cf-dry-run` | monta o bundle sem publicar |
 
@@ -23,11 +25,13 @@ src/
   index.ts            entrada: só roteamento
   acesso/             mcp.ts, auth.ts, admin.ts, http.ts
   registro/           registro.ts, tipos.ts, schema.sql
-  espacos/            espacos.ts, tipos.ts, schema.sql
+  espacos/            espacos.ts, skills.ts, catalogo.ts, validacao.ts, tipos.ts, schema.sql
+                      catalogo.gen.ts (gerado: o catálogo que entra no Worker)
   executor/           automacao.ts, provisionamento.ts, passos.ts, execucoes.ts, gatilhos.ts, schema.sql
   tenant/             tenant-do.ts, core.ts, schema.sql
   shared/             util.ts
   ui/view.gen.ts      gerado (não editar)
+skills/               catálogo do Lab: system/ e catalog/, uma pasta por SKILL
 ui/                   código da tela dos cards
 migrations/           schema do D1 (aplicado pelo Worker)
 test/                 testes
@@ -39,7 +43,7 @@ docs/                 esta documentação
 - **Um dono por tabela.** Só o módulo dono escreve na tabela. Ver [ARQUITETURA.md](ARQUITETURA.md#módulos-e-dono-de-cada-tabela).
 - **TenantDO fino.** Método RPC novo = uma linha que chama o módulo. A lógica fica no módulo.
 - **Dependência entre módulos** passa pelo construtor (ganchos ligados no `TenantDO`), nunca por import circular de instância.
-- **Vocabulário no módulo dono:** `KINDS`/`STATUSES` em `registro/tipos.ts`, `SCOPES` em `espacos/tipos.ts`, `ACTIONS` em `executor/passos.ts`, `COMMANDS` em `acesso/admin.ts`.
+- **Vocabulário no módulo dono:** `KINDS`/`STATUSES` em `registro/tipos.ts`, `VISIBILITIES` e `TRIGGERS` em `espacos/tipos.ts`, `ACTIONS` em `executor/passos.ts`, `COMMANDS` em `acesso/admin.ts`.
 - **Erros** com `HttpError(status, mensagem)`; a mensagem é para pessoas, em português.
 - **Toda escrita** passa por `core.log(...)` com o `actor` certo.
 - **Schema** só com `CREATE ... IF NOT EXISTS`. Mudança em tabela existente = migração explícita + teste.
@@ -53,6 +57,7 @@ docs/                 esta documentação
 | `test/registro.test.ts` | registro, identidades do mini-ID, log, snapshot, espaços, motor (passos, espera, eventos, falha) |
 | `test/http.test.ts` | rotas, tokens, provisionamento completo, comandos admin, cron |
 | `test/mcp.test.ts` | metadados, autenticação, operadores, todas as ferramentas |
+| `test/skills.test.ts` | padrão Agent Skills, catálogo no R2 lido pelo Agents SDK, fonte única, marcas, versão por execução, SKILL quebrada, capacidades (referência e versão própria), promoção, migração de tenant antigo |
 
 `test/src.ts` é o único lugar onde os testes importam código interno. `test/helpers.ts` cria tenants, assina tokens de teste e fala MCP 2026-07-28.
 

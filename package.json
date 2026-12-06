@@ -8,7 +8,9 @@
     "check": "tsc --noEmit && tsc -p ui && tsc -p test",
     "test": "vitest run",
     "build:ui": "node ui/build.mjs",
-    "check:ui": "node ui/build.mjs && git diff --exit-code src/ui/view.gen.ts"
+    "check:ui": "node ui/build.mjs && git diff --exit-code src/ui/view.gen.ts",
+    "build:skills": "node skills/build.mjs",
+    "check:skills": "node skills/build.mjs && git diff --exit-code src/espacos/catalogo.gen.ts skills"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.10.3",
@@ -22,6 +24,7 @@
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^2.1.0",
     "@modelcontextprotocol/server": "^2.4.0",
+    "agents": "0.35.0",
     "jose": "^6.2.18",
     "zod": "^4.6.7"
   }

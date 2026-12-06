@@ -1,0 +1,38 @@
+{
+  "steps": [
+    {
+      "id": "agente",
+      "do": "entity.upsert",
+      "with": {
+        "kind": "agent",
+        "slug": "{{input.slug}}",
+        "name": "{{input.name}}",
+        "owner_id": "{{input.owner_id}}",
+        "data": {
+          "agent_type": "{{input.agent_type}}",
+          "model": "{{input.model}}"
+        }
+      }
+    },
+    {
+      "id": "responsavel",
+      "if": "{{input.owner_id}}",
+      "do": "relation.create",
+      "with": {
+        "from": "{{steps.agente.id}}",
+        "predicate": "responde_a",
+        "to": "{{input.owner_id}}"
+      }
+    },
+    {
+      "id": "avisar",
+      "do": "emit",
+      "with": {
+        "type": "agent.onboarded",
+        "payload": {
+          "entity_id": "{{steps.agente.id}}"
+        }
+      }
+    }
+  ]
+}

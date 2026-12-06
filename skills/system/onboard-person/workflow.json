@@ -1,0 +1,27 @@
+{
+  "steps": [
+    {
+      "id": "pessoa",
+      "do": "entity.upsert",
+      "with": {
+        "kind": "person",
+        "slug": "{{input.slug}}",
+        "name": "{{input.name}}",
+        "data": {
+          "email": "{{input.email}}",
+          "role": "{{input.role}}"
+        }
+      }
+    },
+    {
+      "id": "avisar",
+      "do": "emit",
+      "with": {
+        "type": "person.onboarded",
+        "payload": {
+          "entity_id": "{{steps.pessoa.id}}"
+        }
+      }
+    }
+  ]
+}
