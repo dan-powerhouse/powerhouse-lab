@@ -156,25 +156,26 @@ Tenant (`Authorization: Bearer <token do tenant ou ADMIN_TOKEN>`), base `/t/<slu
 
 ## 5. MCP — Já construído
 
-`POST /mcp`, MCP 2026-07-28 sem estado; um servidor novo por requisição. Token do mini-ID obrigatório; sem token: 401 com `WWW-Authenticate: Bearer resource_metadata="…"`. Token válido de quem não é operador: 403 `NOT_AN_OPERATOR`.
+`POST /mcp`, MCP 2026-07-28 sem estado; um servidor novo por requisição. Token do mini-ID obrigatório; sem token: 401 com `WWW-Authenticate: Bearer resource_metadata="…"`. Token válido de quem não é admin do Lab nem tem papel em algum tenant: 403 `NO_ACCESS`. Cada ferramenta respeita o papel de quem chama no tenant ([ARQUITETURA.md](ARQUITETURA.md#identidade-e-autoridade)); o que o papel não deixa ver responde `NOT_FOUND`.
 
 | Ferramenta | Escreve | Faz |
 |---|---|---|
-| `lab_overview` | não | tenants visíveis e foco: workflows, execuções, esperas |
+| `lab_overview` | não | tenants com o seu papel em cada um (`lab`, `admin`, `member`) e foco: workflows, execuções e esperas que você pode ver |
 | `search` | não | `listEntities` |
 | `get_entity` | não | entidade + 20 últimos eventos |
-| `register` | sim | roda `onboard-<kind>` e espera até 10 s |
-| `update_entity` | sim | `upsertEntity` por id |
-| `relate` | sim | `relate` |
-| `save_workflow` | sim | grava a SKILL no lugar do tenant; `visibility` `private` (padrão, dono = quem chama), `members` ou `admins`; aceita `description` e `instructions` |
+| `register` | sim (admin) | roda `onboard-<kind>` e espera até 10 s |
+| `update_entity` | sim (admin) | `upsertEntity` por id |
+| `relate` | sim (admin) | `relate` |
+| `save_workflow` | sim | grava a SKILL no lugar do tenant; `visibility` `private` (padrão, dono = quem chama), `members` ou `admins` (só admin); aceita `description` e `instructions` |
 | `read_skill` | não | a SKILL de um workflow: descrição, instruções, passos |
-| `run_workflow` | sim | executa e espera até `wait_seconds` |
+| `set_workflow_visibility` | sim (admin) | troca a visibilidade de um workflow do tenant; promover = tirar de `private` |
+| `run_workflow` | sim | executa o que o papel deixa rodar e espera até `wait_seconds` |
 | `run_status` | não | só para o card (invisível ao modelo) |
-| `invite` | sim (só `owner`) | convite pelo mini-ID, pessoa no tenant com o id do mini-ID e, opcional, acesso de operador só a este tenant |
-| `emit_event` | sim | `emit` |
+| `invite` | sim (admin) | convite pelo mini-ID, pessoa no tenant com o id do mini-ID e, opcional, papel `member` ou `admin` neste tenant |
+| `emit_event` | sim (admin) | `emit` |
 | `my_queue`, `answer_task`, `pulse`, `request` | — | A construir (Fase 2b) |
 
-Erro de ferramenta: `isError: true` e texto JSON `{code, message, nextAction, detail}`. Códigos: `TENANT_REQUIRED`, `TENANT_NOT_FOUND`, `TENANT_FORBIDDEN`, `TENANT_INACTIVE`, `READ_ONLY`, `OWNER_ONLY`, `INVITES_UNAVAILABLE`, `NOT_FOUND`, `INVALID`, `CONFLICT`, `INTERNAL`.
+Erro de ferramenta: `isError: true` e texto JSON `{code, message, nextAction, detail}`. Códigos: `TENANT_REQUIRED`, `TENANT_NOT_FOUND`, `TENANT_FORBIDDEN`, `TENANT_INACTIVE`, `FORBIDDEN`, `INVITES_UNAVAILABLE`, `NOT_FOUND`, `INVALID`, `CONFLICT`, `INTERNAL`.
 
 ## 6. Comandos admin — Já construído
 
@@ -211,6 +212,6 @@ Por `POST /admin/commands` ou por uma linha em `admin_commands` (o cron roda em 
 |---|---|
 | `/q/...` | API HTTP da Queue: fila pessoal, responder, detalhes de tarefa e de entidade |
 | Login | Cliente OAuth "Queue" no mini-ID, com `audience` própria |
-| Membro | Pessoa do tenant que usa a Queue sem ser operador do MCP |
+| Papel | O mesmo de `memberships` (`admin`, `member`) que vale no MCP |
 
 O que a tela da Queue precisa, item por item: [PLANO.md](PLANO.md#fase-3--api-da-queue-e-membros).

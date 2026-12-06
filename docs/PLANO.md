@@ -21,7 +21,7 @@ A lista única de tarefas do Powerhouse Lab. Inclui todo o backend de que o fron
 **Convite pelo Lab**
 
 - [x] mini-ID só por convite: cadastro fechado; convite e bloqueio em `/admin` (repo do mini-ID)
-- [x] Ferramenta `invite` no MCP: convite pelo mini-ID, pessoa no tenant, acesso de operador opcional
+- [x] Ferramenta `invite` no MCP: convite pelo mini-ID, pessoa no tenant, papel opcional
 
 **Fase 2a — Workflows como SKILLs**
 
@@ -34,17 +34,12 @@ A lista única de tarefas do Powerhouse Lab. Inclui todo o backend de que o fron
 - [x] Catálogo fora do D1; produção migrada e limpa (tabelas `capabilities` e `system_workflows` apagadas)
 - [x] MCP `read_skill` e `save_workflow` com `visibility`; `GET /workflows/<ref>/skill`
 
-## Fase 2a·2 — Papéis no tenant e visibilidade (próximo PR)
+**Fase 2a·2 — Papéis no tenant e visibilidade**
 
-- [ ] Papéis no tenant: `admin` e `member`, guardados no D1 por pessoa do mini-ID. Hoje o operador do MCP vale para tudo; passa a ser admin do Lab
-- [ ] Filtro no MCP e no HTTP:
-  - sistema: só o admin do Lab vê;
-  - admin do tenant: vê `admins`, `members` e os modelos `private`, mas não as execuções privadas;
-  - membro: vê `members` e os próprios `private`
-- [ ] Execuções de workflow `private`: só o dono e o admin do Lab
-- [ ] Promover pelo MCP (admin do tenant), usando `setVisibility`
-- [ ] `invite` escolhe o papel no tenant
-- [ ] Testes e docs
+- [x] `memberships` no D1: fonte única de quem está em qual tenant e com qual papel (`admin`, `member`); `lab_admins` para o admin do Lab
+- [x] Filtro no MCP: sistema só para o admin do Lab; admin do tenant vê os modelos `private`, não as execuções; membro vê `members` e os próprios
+- [x] Workflow `private` só roda pelo dono
+- [x] `set_workflow_visibility` para promover; `invite` com papel no tenant
 
 ## Fase 2b — Despachante e fila
 
@@ -87,7 +82,7 @@ Mesmo servidor `/mcp`, mesmo login e mesmo filtro por papel. Equivalência com a
 O backend que o frontend da Queue chama. Tudo em `/q/...`; nada de servidor próprio na Queue.
 
 - [ ] Cliente OAuth "Queue" no mini-ID, com `audience` própria. Passkey, link mágico e sessões ficam no mini-ID
-- [ ] Membro do tenant: pessoa que usa a Queue sem ser operador do MCP
+- [ ] Na Queue, cada pessoa entra com o papel que tem em `memberships` (o mesmo do MCP)
 - [ ] Quem sou: pessoa, tenants em que está e papel em cada um (troca de tenant)
 - [ ] Fila pessoal e, para admin, fila do tenant
 - [ ] Tarefa: ver (marca como vista), assumir, criar e responder

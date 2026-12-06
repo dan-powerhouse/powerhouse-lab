@@ -97,10 +97,19 @@ export async function token(sub: string, over: Record<string, unknown> = {}) {
     .sign((await keys).privateKey);
 }
 
-export async function operator(sub: string, role = "editor", tenants = "*", defaultTenant: string | null = null) {
+/** Admin do Lab: vê e faz tudo. */
+export async function labAdmin(sub: string) {
   await ensureControlPlane(env);
-  await env.DB.prepare("INSERT OR REPLACE INTO operators (supabase_user_id, label, role, tenants, default_tenant) VALUES (?, ?, ?, ?, ?)")
-    .bind(sub, "teste", role, tenants, defaultTenant).run();
+  await env.DB.prepare("INSERT OR REPLACE INTO lab_admins (user_id, label) VALUES (?, 'teste')").bind(sub).run();
+}
+
+/** Papel de uma pessoa num tenant. */
+export async function member(sub: string, tenantId: string, role: "admin" | "member" = "member") {
+  await ensureControlPlane(env);
+  await env.DB.prepare(
+    `INSERT INTO memberships (user_id, tenant_id, entity_id, role) VALUES (?, ?, ?, ?)
+     ON CONFLICT (user_id, tenant_id) DO UPDATE SET role = excluded.role`,
+  ).bind(sub, tenantId, sub, role).run();
 }
 
 let rpcId = 0;

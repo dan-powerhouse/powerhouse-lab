@@ -27,7 +27,7 @@ Configurações → Conectores → Adicionar conector personalizado:
 | URL | `https://lab.danpowerhouse.com/mcp` |
 | OAuth Client ID (avançado) | o mesmo `AUTH_CLIENT_ID` |
 
-Depois do primeiro login, a pessoa aparece em `v_identities`. Para usar as ferramentas, ela precisa de uma linha em `operators` (ver [OPERACAO.md](OPERACAO.md)).
+Depois do primeiro login, a pessoa aparece em `v_identities`. Para usar as ferramentas, ela precisa de um papel num tenant (convite com `invite`) ou ser admin do Lab (ver [OPERACAO.md](OPERACAO.md#acessos)).
 
 ## Apps pela API HTTP — Já construído
 

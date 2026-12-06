@@ -2,18 +2,13 @@
 // POWERHOUSE LAB · AUTENTICAÇÃO DO MCP
 // Identidade: mini-ID (Supabase Auth, OAuth 2.1). O token chega a cada
 // requisição e é verificado aqui com as chaves públicas do mini-ID, sem
-// chamar o Supabase. Autoridade: tabela `operators` no D1.
+// chamar o Supabase. Autoridade: `lab_admins` e `memberships` no D1.
 // =====================================================================
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { Env } from "../shared/util";
 
-export type Operator = {
-  supabase_user_id: string;
-  label: string | null;
-  role: "owner" | "editor" | "viewer";
-  tenants: string;
-  default_tenant: string | null;
-};
+/** O que a pessoa pode acessar: admin do Lab e/ou papel em cada tenant (por id). */
+export type Access = { labAdmin: boolean; tenants: Map<string, "admin" | "member"> };
 
 export const reply = (data: unknown, status: number, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(data), {
@@ -64,7 +59,7 @@ async function recordIdentity(env: Env, who: Who) {
   ).bind(who.sub, who.email, who.name).run();
 }
 
-export async function authenticate(req: Request, env: Env): Promise<{ operator: Operator; who: Who } | Response> {
+export async function authenticate(req: Request, env: Env): Promise<{ access: Access; who: Who } | Response> {
   const token = /^Bearer\s+([\w-]+\.[\w-]+\.[\w-]+)$/i.exec(req.headers.get("authorization") ?? "")?.[1];
   if (!token || !env.AUTH_CLIENT_ID) return unauthorized(env);
   let claims: Record<string, unknown>;
@@ -91,9 +86,18 @@ export async function authenticate(req: Request, env: Env): Promise<{ operator: 
   const name = [meta.full_name, meta.name, meta.display_name].find((v): v is string => typeof v === "string" && v.trim() !== "") ?? null;
   const who: Who = { sub: claims.sub, email: typeof claims.email === "string" ? claims.email : null, name };
   await recordIdentity(env, who);
-  const operator = await env.DB.prepare(
-    "SELECT supabase_user_id, label, role, tenants, default_tenant FROM operators WHERE supabase_user_id = ? AND revoked_at IS NULL",
-  ).bind(claims.sub).first<Operator>();
-  if (!operator) return reply({ error: "NOT_AN_OPERATOR", supabase_user_id: claims.sub }, 403);
-  return { operator, who };
+  const access = await accessOf(env, claims.sub);
+  if (!access.labAdmin && access.tenants.size === 0) return reply({ error: "NO_ACCESS", user_id: claims.sub }, 403);
+  return { access, who };
+}
+
+async function accessOf(env: Env, userId: string): Promise<Access> {
+  const [admin, members] = await env.DB.batch([
+    env.DB.prepare("SELECT 1 AS ok FROM lab_admins WHERE user_id = ? AND revoked_at IS NULL").bind(userId),
+    env.DB.prepare("SELECT tenant_id, role FROM memberships WHERE user_id = ? AND role IS NOT NULL AND revoked_at IS NULL").bind(userId),
+  ]);
+  return {
+    labAdmin: (admin!.results?.length ?? 0) > 0,
+    tenants: new Map((members!.results as { tenant_id: string; role: "admin" | "member" }[]).map((m) => [m.tenant_id, m.role])),
+  };
 }

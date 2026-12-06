@@ -9,8 +9,9 @@ import { z } from "zod";
 import { KINDS } from "../registro/tipos";
 import { type Env, type Tenant, cleanError, tenantStub } from "../shared/util";
 import { VIEW_HTML, VIEW_VERSION } from "../ui/view.gen";
-import { type Operator, type Who, authenticate, reply } from "./auth";
+import { type Access, type Who, authenticate, reply } from "./auth";
 import { InviteError, requestInvite } from "./convites";
+import { type Role, isAdmin, runsWorkflow, seesRun, seesWorkflow } from "./papeis";
 
 // Tela única (MCP Apps): Claude e ChatGPT. A versão no endereço força o host a buscar a tela nova a cada mudança.
 const VIEW_URI = `ui://powerhouse-lab/card-${VIEW_VERSION}.html`;
@@ -30,13 +31,12 @@ const readableEvent = (k: string) => (k.startsWith("approval_granted_") ? `appro
 const ERRORS: Record<string, { message: string; nextAction: string }> = {
   TENANT_REQUIRED: { message: "Há mais de um tenant e nenhum foi indicado.", nextAction: "Chame lab_overview para ver os tenants e repita passando `tenant`." },
   TENANT_NOT_FOUND: { message: "Tenant não encontrado.", nextAction: "Chame lab_overview e use um slug da lista." },
-  TENANT_FORBIDDEN: { message: "Este operador não tem acesso a esse tenant.", nextAction: "Pare. Peça ao dono do Lab para liberar o tenant na tabela operators." },
+  TENANT_FORBIDDEN: { message: "Você não tem acesso a esse tenant.", nextAction: "Pare. Um admin do tenant pode convidar você." },
   TENANT_INACTIVE: { message: "O tenant não está ativo (provisionando ou suspenso).", nextAction: "Não tente de novo agora; avise o usuário." },
-  READ_ONLY: { message: "Este operador só pode ler.", nextAction: "Pare a alteração e avise o usuário." },
+  FORBIDDEN: { message: "Seu papel neste tenant não permite isso.", nextAction: "Pare e avise o usuário. Um admin do tenant pode fazer isso." },
   NOT_FOUND: { message: "Registro não encontrado neste tenant.", nextAction: "Use search para achar o id certo. Não invente ids." },
   INVALID: { message: "Os dados enviados não passaram na validação.", nextAction: "Leia a mensagem de detalhe, corrija e tente uma vez." },
   CONFLICT: { message: "Conflito com o estado atual (ex.: workflow desligado).", nextAction: "Leia o estado atual antes de tentar de novo." },
-  OWNER_ONLY: { message: "Só operadores com papel owner podem convidar.", nextAction: "Pare e avise o usuário." },
   INVITES_UNAVAILABLE: { message: "O mini-ID não aceitou o pedido de convite agora.", nextAction: "Não repita. Avise o usuário; ele pode convidar em id.danpowerhouse.com/admin." },
   INTERNAL: { message: "O Lab não conseguiu concluir a operação.", nextAction: "Não repita escritas às cegas. Releia o registro afetado." },
 };
@@ -53,7 +53,7 @@ function fromException(err: unknown) {
   if (err instanceof InviteError) return toolError(err.code, err.message);
   if (status === "404") return toolError("NOT_FOUND", msg);
   if (status === "400") return toolError("INVALID", msg);
-  if (status === "403") return toolError("READ_ONLY", msg);
+  if (status === "403") return toolError("FORBIDDEN", msg);
   if (status === "409") return toolError("CONFLICT", msg);
   console.error("mcp tool error", err);
   return toolError("INTERNAL");
@@ -73,26 +73,28 @@ const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: fal
 const OVERWRITE = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
 
 const tenantArg = z.string().trim().min(2).max(48).optional()
-  .describe("Slug do tenant. Pode omitir se o operador só tem um tenant ou tem um tenant padrão.");
+  .describe("Slug do tenant. Pode omitir se você só tem acesso a um tenant ativo.");
 const id = z.string().trim().min(3).max(80);
 const record = z.record(z.string(), z.json());
 const REGISTERABLE = ["person", "agent", "machine", "object", "app"] as const;
 
 // ---------------------------------------------------------------- servidor
 
-function buildServer(env: Env, operator: Operator, who: Who) {
+function buildServer(env: Env, access: Access, who: Who) {
   const sub = who.sub;
   const actor = `mcp:${sub}`;
-  const canWrite = operator.role !== "viewer";
-  const allowed = (slug: string) => operator.tenants.trim() === "*" || operator.tenants.split(",").map((s) => s.trim()).includes(slug);
+  const allowed = (tenantId: string) => access.labAdmin || access.tenants.has(tenantId);
+  /** Papel de quem chama no tenant (regras em ./papeis.ts). */
+  const roleIn = (t: { id: string }): Role => (access.labAdmin ? "lab" : access.tenants.get(t.id)!);
+  const requireAdmin = (t: Tenant) => { if (!isAdmin(roleIn(t))) throw new ToolFailure("FORBIDDEN"); };
 
   async function visibleTenants() {
     const { results } = await env.DB.prepare("SELECT * FROM v_tenant_overview ORDER BY slug").all<Record<string, any>>();
-    return results.filter((t) => allowed(t.slug));
+    return results.filter((t) => allowed(t.id)).map((t): Record<string, any> => ({ ...t, role: roleIn(t as { id: string }) }));
   }
 
   async function resolveTenant(ref?: string): Promise<Tenant> {
-    let slug = ref || operator.default_tenant || undefined;
+    let slug = ref;
     if (!slug) {
       const active = (await visibleTenants()).filter((t) => t.status === "active");
       if (active.length !== 1) throw new ToolFailure("TENANT_REQUIRED", `tenants: ${active.map((t) => t.slug).join(", ") || "nenhum"}`);
@@ -100,21 +102,21 @@ function buildServer(env: Env, operator: Operator, who: Who) {
     }
     const t = await env.DB.prepare("SELECT id, slug, name, status FROM tenants WHERE slug = ? OR id = ?").bind(slug, slug).first<Tenant>();
     if (!t) throw new ToolFailure("TENANT_NOT_FOUND", slug);
-    if (!allowed(t.slug)) throw new ToolFailure("TENANT_FORBIDDEN", t.slug);
+    if (!allowed(t.id)) throw new ToolFailure("TENANT_FORBIDDEN", t.slug);
     if (t.status !== "active") throw new ToolFailure("TENANT_INACTIVE", t.status);
     await ensurePresence(t);
     return t;
   }
 
-  /** A pessoa do operador existe em cada tenant que ele usa, com o mesmo id do mini-ID. */
+  /** Quem chama existe como pessoa em cada tenant que usa, com o mesmo id do mini-ID. */
   async function ensurePresence(t: Tenant) {
     try {
-      const seen = await env.DB.prepare("SELECT email, name FROM identity_tenants WHERE user_id = ? AND tenant_id = ?")
+      const seen = await env.DB.prepare("SELECT email, name FROM memberships WHERE user_id = ? AND tenant_id = ?")
         .bind(sub, t.id).first<{ email: string | null; name: string | null }>();
       if (seen && seen.email === who.email && seen.name === who.name) return;
       const r = await tenantStub(env, t.id).syncIdentityPerson({ id: sub, email: who.email, name: who.name, event: seen ? "updated" : "created" });
       await env.DB.prepare(
-        `INSERT INTO identity_tenants (user_id, tenant_id, entity_id, email, name) VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO memberships (user_id, tenant_id, entity_id, email, name) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (user_id, tenant_id) DO UPDATE SET entity_id = excluded.entity_id, email = excluded.email,
            name = excluded.name, synced_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
       ).bind(sub, t.id, r.entity.id, who.email, who.name).run();
@@ -123,7 +125,22 @@ function buildServer(env: Env, operator: Operator, who: Who) {
     }
   }
 
-  const requireWrite = () => { if (!canWrite) throw new ToolFailure("READ_ONLY"); };
+  type Stub = ReturnType<typeof tenantStub>;
+
+  /** Workflow instalado, se quem chama pode vê-lo; senão NOT_FOUND (não revela o que não pode ver). */
+  async function visibleWorkflow(t: Tenant, stub: Stub, ref: string) {
+    const w = await stub.getWorkflow(ref);
+    if (!seesWorkflow(roleIn(t), sub, w)) throw new ToolFailure("NOT_FOUND", `workflow não encontrado: ${ref}`);
+    return w;
+  }
+
+  /** Esconde workflows (entidades) que quem chama não pode ver. */
+  async function hideWorkflows<T extends { id: string; kind: string }>(t: Tenant, stub: Stub, items: T[]): Promise<T[]> {
+    const role = roleIn(t);
+    if (role === "lab" || !items.some((i) => i.kind === "workflow")) return items;
+    const byId = new Map<string, any>((await stub.listWorkflows()).map((w: any) => [w.id, w]));
+    return items.filter((i) => i.kind !== "workflow" || (byId.has(i.id) && seesWorkflow(role, sub, byId.get(i.id))));
+  }
 
   /** Espera a execução terminar (até `seconds`), para devolver o resultado na mesma resposta. */
   async function settle(stub: ReturnType<typeof tenantStub>, runId: string, seconds: number) {
@@ -145,7 +162,8 @@ function buildServer(env: Env, operator: Operator, who: Who) {
         "Comece por lab_overview. Use search antes de criar algo (evite duplicatas) e nunca invente ids. " +
         "Cadastros novos passam pelos workflows de sistema (register). Todo workflow é uma SKILL (padrão Agent Skills): use read_skill " +
         "para ler as instruções. Tipos: sistema (catálogo do Lab), do tenant (visibility admins ou members) e de usuário " +
-        "(visibility private, dono = uma pessoa ou um agente).",
+        "(visibility private, dono = uma pessoa ou um agente). Seu papel em cada tenant (lab, admin ou member) está em lab_overview: " +
+        "member lê o registro, roda os workflows members e cria os próprios workflows private; admin faz o resto no tenant.",
     },
   );
 
@@ -181,9 +199,9 @@ function buildServer(env: Env, operator: Operator, who: Who) {
   );
 
   /** Execução no formato que o card de execução entende (e que o modelo também lê bem). */
-  async function runInfo(t: Tenant, stub: ReturnType<typeof tenantStub>, run: any) {
+  async function runInfo(t: Tenant, stub: Stub, run: any) {
     const [wf, waits] = await Promise.all([
-      stub.readSkill(run.workflow_id).catch(() => null),
+      stub.readSkill(run.workflow_id).then((w: any) => (seesWorkflow(roleIn(t), sub, w) ? w : null)).catch(() => null),
       run.status === "waiting" ? stub.waitsOf(run.id) : Promise.resolve([] as string[]),
     ]);
     return {
@@ -203,7 +221,7 @@ function buildServer(env: Env, operator: Operator, who: Who) {
   // 1. Visão geral -----------------------------------------------------
   tool("lab_overview", {
     title: "Visão geral do Lab",
-    description: "Chame primeiro. Lista os tenants que você pode ver (com contagem por tipo) e, para o tenant em foco, os workflows (tipo e visibilidade), as últimas execuções e as que estão esperando um evento (ex.: aprovação).",
+    description: "Chame primeiro. Lista os tenants a que você tem acesso, com seu papel (lab, admin ou member) e a contagem por tipo; para o tenant em foco, os workflows que você pode ver (tipo e visibilidade), as últimas execuções que você pode ver e as que estão esperando um evento (ex.: aprovação).",
     annotations: READ,
     ui: { invoking: "Abrindo o Lab…", invoked: "Lab aberto" },
   }, { tenant: tenantArg }, async ({ tenant }) => {
@@ -216,20 +234,24 @@ function buildServer(env: Env, operator: Operator, who: Who) {
     const tenants = await visibleTenants();
     if (t) {
       const stub = tenantStub(env, t.id);
-      const [installed, runs] = await Promise.all([stub.listWorkflows(), stub.listRuns(15)]);
+      const role = roleIn(t);
+      const [installed, allRuns] = await Promise.all([stub.listWorkflows(), stub.listRuns(50)]);
+      const byId = new Map<string, any>(installed.map((w: any) => [w.id, w]));
+      const runs = allRuns.filter((r: any) => seesRun(role, sub, r, byId.get(r.workflow_id) ?? null)).slice(0, 15);
       // Nome e descrição vêm da SKILL, lida na fonte.
-      const workflows = await Promise.all(installed.map(async (w: any) => {
+      const workflows = await Promise.all(installed.filter((w: any) => seesWorkflow(role, sub, w)).map(async (w: any) => {
         const sk = await stub.readSkill(w.slug).catch(() => null);
         return { slug: w.slug, name: sk?.title ?? w.name, description: sk?.description ?? null, type: w.type, visibility: w.visibility, trigger: w.trigger_type, enabled: !!w.enabled };
       }));
       focus = {
         tenant: t.slug,
+        role,
         workflows,
         recent_runs: runs.map((r: any) => ({ id: r.id, workflow: r.workflow_slug, status: r.status, trigger: r.trigger, started_at: r.started_at })),
         waiting: runs.filter((r: any) => r.status === "waiting").map((r: any) => r.id),
       };
     }
-    return { you: { mini_id: sub, email: who.email, role: operator.role }, tenants, focus };
+    return { you: { mini_id: sub, email: who.email, lab_admin: access.labAdmin, role: t ? roleIn(t) : null }, tenants, focus };
   });
 
   // 2. Busca -------------------------------------------------------------
@@ -246,7 +268,9 @@ function buildServer(env: Env, operator: Operator, who: Who) {
     after: z.string().max(80).optional(),
   }, async ({ tenant, ...f }) => {
     const t = await resolveTenant(tenant);
-    return { tenant: t.slug, ...(await tenantStub(env, t.id).listEntities(f)) };
+    const stub = tenantStub(env, t.id);
+    const page = await stub.listEntities(f);
+    return { tenant: t.slug, ...page, items: await hideWorkflows(t, stub, page.items) };
   });
 
   // 3. Detalhe -----------------------------------------------------------
@@ -259,6 +283,7 @@ function buildServer(env: Env, operator: Operator, who: Who) {
     const t = await resolveTenant(tenant);
     const stub = tenantStub(env, t.id);
     const [entity, history] = await Promise.all([stub.getEntity(id), stub.events(20, id)]);
+    if (!(await hideWorkflows(t, stub, [entity])).length) throw new ToolFailure("NOT_FOUND", `entidade não encontrada: ${id}`);
     return { tenant: t.slug, entity, history };
   });
 
@@ -276,8 +301,8 @@ function buildServer(env: Env, operator: Operator, who: Who) {
     owner_id: id.optional().describe("id da pessoa responsável"),
     fields: z.record(z.string(), z.json()).optional(),
   }, async ({ tenant, kind, name, slug, owner_id, fields }) => {
-    requireWrite();
     const t = await resolveTenant(tenant);
+    requireAdmin(t);
     const stub = tenantStub(env, t.id);
     const { run_id } = await stub.startRun(`onboard-${kind}`, { ...(fields ?? {}), name, slug, owner_id }, actor);
     const run = await settle(stub, run_id, 10);
@@ -303,8 +328,8 @@ function buildServer(env: Env, operator: Operator, who: Who) {
     owner_id: id.optional(),
     data: record.optional(),
   }, async ({ tenant, ...input }) => {
-    requireWrite();
     const t = await resolveTenant(tenant);
+    requireAdmin(t);
     return { tenant: t.slug, entity: await tenantStub(env, t.id).upsertEntity(input, actor) };
   });
 
@@ -320,8 +345,8 @@ function buildServer(env: Env, operator: Operator, who: Who) {
     to: id,
     data: record.optional(),
   }, async ({ tenant, from, predicate, to, data }) => {
-    requireWrite();
     const t = await resolveTenant(tenant);
+    requireAdmin(t);
     return { tenant: t.slug, relation: await tenantStub(env, t.id).relate(from, predicate, to, data ?? {}, actor) };
   });
 
@@ -331,6 +356,7 @@ function buildServer(env: Env, operator: Operator, who: Who) {
     description:
       "Cria ou atualiza um workflow, guardado como SKILL (padrão Agent Skills) no lugar único do tenant. `visibility`: private (só o dono; " +
       "padrão), members (todos do tenant usam) ou admins (só admins do tenant). O dono é quem chama, ou `owner_id` (pessoa ou agente). " +
+      "Membro do tenant só salva workflows private dele mesmo; members e admins são para admins do tenant. " +
       "`description` diz o que faz e quando usar; `instructions` (Markdown) explica para pessoas e agentes. " +
       "Workflows de sistema vêm do catálogo do Lab e não podem ser alterados aqui; editar uma capacidade cria a versão própria do tenant. " +
       "Cada passo: {id, do, with?, if?}. Ações: entity.upsert, entity.archive, relation.create, emit, workflow.run, snapshot, blob.put, http, sleep, wait_for_event. " +
@@ -355,9 +381,15 @@ function buildServer(env: Env, operator: Operator, who: Who) {
       retries: z.number().int().min(0).max(10).optional(),
     }).strict()).min(1).max(50),
   }, async ({ tenant, steps, ...w }) => {
-    requireWrite();
     const t = await resolveTenant(tenant);
-    const wf = await tenantStub(env, t.id).upsertWorkflow({ ...w, owner_id: w.owner_id ?? sub, definition: { steps } } as any, { trusted: false }, actor);
+    const stub = tenantStub(env, t.id);
+    if (!isAdmin(roleIn(t))) {
+      // Membro: só o próprio workflow privado.
+      const existing = await stub.getWorkflow(w.slug).catch(() => null);
+      const mine = (x: { visibility: string; owner_id?: string | null }) => x.visibility === "private" && x.owner_id === sub;
+      if (w.visibility !== "private" || (w.owner_id && w.owner_id !== sub) || (existing && !mine(existing))) throw new ToolFailure("FORBIDDEN");
+    }
+    const wf = await stub.upsertWorkflow({ ...w, owner_id: w.owner_id ?? sub, definition: { steps } } as any, { trusted: false }, actor);
     return {
       tenant: t.slug,
       workflow: { id: wf.id, slug: wf.slug, type: wf.type, visibility: wf.visibility, owner_id: wf.owner_id, trigger: wf.trigger_type, steps: steps.length, skill: wf.skill_key },
@@ -373,8 +405,30 @@ function buildServer(env: Env, operator: Operator, who: Who) {
     annotations: READ,
   }, { tenant: tenantArg, workflow: z.string().trim().min(1).max(80) }, async ({ tenant, workflow }) => {
     const t = await resolveTenant(tenant);
-    const { skill_md: _md, ...sk } = await tenantStub(env, t.id).readSkill(workflow);
+    const stub = tenantStub(env, t.id);
+    await visibleWorkflow(t, stub, workflow);
+    const { skill_md: _md, ...sk } = await stub.readSkill(workflow);
     return { tenant: t.slug, ...sk };
+  });
+
+  // 7c. Visibilidade (promoção) -----------------------------------------
+  tool("set_workflow_visibility", {
+    title: "Mudar a visibilidade de um workflow",
+    description:
+      "Para admins do tenant. Troca a marca de visibilidade da SKILL de um workflow do tenant: private (só o dono), members (todos do tenant) " +
+      "ou admins (só admins). Promover = tirar de private; o autor fica registrado. Workflows de sistema e capacidades do catálogo não mudam aqui.",
+    annotations: OVERWRITE,
+  }, {
+    tenant: tenantArg,
+    workflow: z.string().trim().min(1).max(80),
+    visibility: z.enum(["private", "members", "admins"]),
+  }, async ({ tenant, workflow, visibility }) => {
+    const t = await resolveTenant(tenant);
+    requireAdmin(t);
+    const stub = tenantStub(env, t.id);
+    await visibleWorkflow(t, stub, workflow);
+    const wf = await stub.setVisibility(workflow, visibility, actor);
+    return { tenant: t.slug, workflow: { id: wf.id, slug: wf.slug, type: wf.type, visibility: wf.visibility, owner_id: wf.owner_id } };
   });
 
   // 8. Execução ----------------------------------------------------------
@@ -389,10 +443,12 @@ function buildServer(env: Env, operator: Operator, who: Who) {
     input: record.optional(),
     wait_seconds: z.number().int().min(0).max(20).default(8),
   }, async ({ tenant, workflow, input, wait_seconds }) => {
-    requireWrite();
     const t = await resolveTenant(tenant);
     const stub = tenantStub(env, t.id);
-    const { run_id } = await stub.startRun(workflow, input ?? {}, actor);
+    const w = await stub.getWorkflow(workflow);
+    const role = roleIn(t);
+    if (!runsWorkflow(role, sub, w)) throw new ToolFailure(seesWorkflow(role, sub, w) ? "FORBIDDEN" : "NOT_FOUND", `workflow: ${workflow}`);
+    const { run_id } = await stub.startRun(w.id, input ?? {}, actor);
     const run = await settle(stub, run_id, wait_seconds);
     return runInfo(t, stub, run);
   });
@@ -406,49 +462,47 @@ function buildServer(env: Env, operator: Operator, who: Who) {
   }, { tenant: tenantArg, run_id: id }, async ({ tenant, run_id }) => {
     const t = await resolveTenant(tenant);
     const stub = tenantStub(env, t.id);
-    return runInfo(t, stub, await stub.getRun(run_id));
+    const run = await stub.getRun(run_id);
+    const w = await stub.getWorkflow(run.workflow_id).catch(() => null);
+    if (!seesRun(roleIn(t), sub, run, w)) throw new ToolFailure("NOT_FOUND", `execução não encontrada: ${run_id}`);
+    return runInfo(t, stub, run);
   });
 
   // 9. Convite ------------------------------------------------------------
   tool("invite", {
     title: "Convidar uma pessoa",
     description:
-      "Só para owner. Pede ao mini-ID um convite por e-mail (ou usa a conta que já existe), cria a pessoa neste tenant com o id do mini-ID " +
-      "e, se `role` não for 'none', dá acesso de operador do Lab só a este tenant. A pessoa aceita o convite pelo e-mail, cria a passkey e entra. " +
+      "Para admins do tenant. Pede ao mini-ID um convite por e-mail (ou usa a conta que já existe), cria a pessoa neste tenant com o id do mini-ID " +
+      "e, se `role` não for 'none', dá a ela esse papel neste tenant. Quem já tem papel no tenant continua com o que tem. " +
+      "A pessoa aceita o convite pelo e-mail, cria a passkey e entra. " +
       "Confirme e-mail e papel com o usuário antes de chamar.",
     annotations: { ...WRITE, openWorldHint: true },
   }, {
     tenant: tenantArg,
     email: z.string().trim().email().max(254),
     name: z.string().trim().min(1).max(120).optional(),
-    role: z.enum(["none", "viewer", "editor", "owner"]).default("none")
-      .describe("Acesso ao Lab pelo MCP: none (só existe no tenant), viewer (lê), editor (lê e escreve), owner (tudo, inclusive convidar)."),
+    role: z.enum(["none", "member", "admin"]).default("none")
+      .describe("Papel no tenant: none (só existe no tenant, não entra), member (usa os workflows do tenant e cria os seus) ou admin (administra o tenant)."),
   }, async ({ tenant, email, name, role }) => {
-    if (operator.role !== "owner") throw new ToolFailure("OWNER_ONLY");
     const t = await resolveTenant(tenant);
+    requireAdmin(t);
     const address = email.toLowerCase();
     const invite = await requestInvite(env, address, sub);
     const stub = tenantStub(env, t.id);
     const person = await stub.syncIdentityPerson({ id: invite.user_id, email: address, name: name ?? null, event: "created" });
+    // Quem já tem papel no tenant continua com o que tem.
     await env.DB.prepare(
-      `INSERT INTO identity_tenants (user_id, tenant_id, entity_id, email, name) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT (user_id, tenant_id) DO NOTHING`,
-    ).bind(invite.user_id, t.id, person.entity.id, address, name ?? null).run();
-    let access: Record<string, unknown> | null = null;
-    if (role !== "none") {
-      // Não altera quem já é operador: o acesso existente fica como está.
-      await env.DB.prepare(
-        `INSERT INTO operators (supabase_user_id, label, role, tenants, default_tenant) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (supabase_user_id) DO NOTHING`,
-      ).bind(invite.user_id, name ?? address, role, t.slug, t.slug).run();
-      access = await env.DB.prepare("SELECT role, tenants, revoked_at FROM operators WHERE supabase_user_id = ?").bind(invite.user_id).first();
-    }
+      `INSERT INTO memberships (user_id, tenant_id, entity_id, role, email, name) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, tenant_id) DO UPDATE SET role = COALESCE(memberships.role, excluded.role)`,
+    ).bind(invite.user_id, t.id, person.entity.id, role === "none" ? null : role, address, name ?? null).run();
+    const membership = await env.DB.prepare("SELECT role, revoked_at FROM memberships WHERE user_id = ? AND tenant_id = ?")
+      .bind(invite.user_id, t.id).first();
     await stub.emit("person.invited", { entity_id: person.entity.id, email: address, role, invitation: invite.status }, actor);
     return {
       tenant: t.slug,
       person: { id: person.entity.id, email: address, name: person.entity.name },
       invitation: invite.status === "invited" ? "sent" : "already_has_account",
-      operator: access,
+      membership,
     };
   });
 
@@ -462,8 +516,8 @@ function buildServer(env: Env, operator: Operator, who: Who) {
     type: z.string().trim().min(1).max(100),
     payload: record.optional(),
   }, async ({ tenant, type, payload }) => {
-    requireWrite();
     const t = await resolveTenant(tenant);
+    requireAdmin(t);
     return { tenant: t.slug, ...(await tenantStub(env, t.id).emit(type, payload ?? {}, actor)) };
   });
 
@@ -483,7 +537,7 @@ export async function handleMcp(req: Request, env: Env): Promise<Response> {
   const body = await req.arrayBuffer();
   if (body.byteLength > MAX_BYTES) return reply({ error: "PAYLOAD_TOO_LARGE" }, 413);
   const forwarded = new Request(req.url, { method: "POST", headers: req.headers, body });
-  const handler = createMcpHandler(() => buildServer(env, auth.operator, auth.who));
+  const handler = createMcpHandler(() => buildServer(env, auth.access, auth.who));
   try {
     return await handler.fetch(forwarded);
   } finally {

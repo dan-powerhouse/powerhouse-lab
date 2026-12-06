@@ -23,7 +23,7 @@ Node 22. Tudo roda local: os testes e o `wrangler dev` simulam D1, R2, Durable O
 ```
 src/
   index.ts            entrada: só roteamento
-  acesso/             mcp.ts, auth.ts, admin.ts, http.ts, convites.ts
+  acesso/             mcp.ts, auth.ts, papeis.ts, admin.ts, http.ts, convites.ts
   registro/           registro.ts, tipos.ts, schema.sql
   espacos/            espacos.ts, skills.ts, catalogo.ts, validacao.ts, tipos.ts, schema.sql
                       catalogo.gen.ts (gerado: o catálogo que entra no Worker)
@@ -44,6 +44,7 @@ docs/                 esta documentação
 - **TenantDO fino.** Método RPC novo = uma linha que chama o módulo. A lógica fica no módulo.
 - **Dependência entre módulos** passa pelo construtor (ganchos ligados no `TenantDO`), nunca por import circular de instância.
 - **Vocabulário no módulo dono:** `KINDS`/`STATUSES` em `registro/tipos.ts`, `VISIBILITIES` e `TRIGGERS` em `espacos/tipos.ts`, `ACTIONS` em `executor/passos.ts`, `COMMANDS` em `acesso/admin.ts`.
+- **Papéis:** quem vê e faz o quê fica só em `acesso/papeis.ts`.
 - **Erros** com `HttpError(status, mensagem)`; a mensagem é para pessoas, em português.
 - **Toda escrita** passa por `core.log(...)` com o `actor` certo.
 - **Schema** só com `CREATE ... IF NOT EXISTS`. Mudança em tabela existente = migração explícita + teste.
@@ -56,7 +57,7 @@ docs/                 esta documentação
 | `test/unit.test.ts` | variáveis dos passos, utilitários, vocabulários, registro de passos, superfície RPC |
 | `test/registro.test.ts` | registro, identidades do mini-ID, log, snapshot, workflows, motor (passos, espera, eventos, falha) |
 | `test/http.test.ts` | rotas, tokens, provisionamento completo, comandos admin, cron |
-| `test/mcp.test.ts` | metadados, autenticação, operadores, todas as ferramentas |
+| `test/mcp.test.ts` | metadados, autenticação, papéis (admin do Lab, admin e membro do tenant), todas as ferramentas |
 | `test/skills.test.ts` | padrão Agent Skills, catálogo no R2 lido pelo Agents SDK, fonte única, marcas, versão por execução, SKILL quebrada, capacidades (referência e versão própria), promoção |
 
 `test/src.ts` é o único lugar onde os testes importam código interno. `test/helpers.ts` cria tenants, assina tokens de teste e fala MCP 2026-07-28.
