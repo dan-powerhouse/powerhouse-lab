@@ -58,7 +58,7 @@ Assinatura do card: raio + **POWERHOUSE LAB** em vetor (`ui/brand/powerhouse-lab
 
 ## Ferramentas da Queue no MCP — A construir (Fase 2b)
 
-No mesmo `/mcp`, com o mesmo login e o mesmo filtro por papel: `my_queue`, `answer_task`, `request`, `pulse` ([CONTRATOS.md §7](CONTRATOS.md#7-despachante-e-fila--a-construir-fase-2b)). Um agente autônomo entra com uma conta do mini-ID e vê a fila dele como a pessoa vê na Queue. Hoje toda conta do mini-ID vira uma pessoa no tenant; a conta de um agente ligada a uma entidade `agent` está no [PLANO.md](PLANO.md#ferramentas-da-queue-no-mcp-do-lab).
+No mesmo `/mcp`, com o mesmo login e o mesmo filtro por papel: `my_queue`, `answer_task`, `request`, `pulse` ([CONTRATOS.md §7](CONTRATOS.md#7-despachante-e-fila--a-construir-fase-2b)). Um agente autônomo entra com uma conta do mini-ID e vê a fila dele como a pessoa vê na Queue. O desenho do agente autônomo (identidade durável no mini-ID, permissão de base em `memberships` e permissão por tarefa num Dynamic Worker) está no [PLANO.md](PLANO.md#ferramentas-da-queue-no-mcp-do-lab). Hoje toda conta do mini-ID vira uma pessoa no tenant, e o `/mcp` só aceita o cliente OAuth do Claude.
 
 ## Queue (frontend humano) — A construir (Fases 3 e 4)
 
