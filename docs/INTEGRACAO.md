@@ -20,7 +20,7 @@ Detalhes e regras (erros, CORS, limite de uso): [CONTRATOS.md §4](CONTRATOS.md#
 
 ## mini-ID (login) — Já construído
 
-O Lab é um servidor de recurso do mini-ID. Não chama o Supabase em cada pedido; confere o token sozinho.
+O Lab é um servidor de recurso do mini-ID: o mini-ID (Supabase) emite os tokens, o Lab só os confere, com as chaves públicas, sem chamar o Supabase em cada pedido. No `/mcp`, a porta é o `OAuthResourceServer` do [Workers OAuth Provider](https://github.com/cloudflare/workers-oauth-provider): publica os metadados RFC 9728, responde o 401 com o desafio Bearer e confere audiência e validade; o validador dele é a conferência abaixo.
 
 | Configuração (`wrangler.jsonc` → `vars`) | Valor |
 |---|---|
@@ -30,7 +30,7 @@ O Lab é um servidor de recurso do mini-ID. Não chama o Supabase em cada pedido
 | `AUTH_CLIENT_ID` | Client IDs aceitos, separados por vírgula. Hoje: o cliente "Powerhouse Lab · Claude" (vem do deploy do mini-ID). A Queue e os agentes entram aqui |
 | `AUTH_JWKS_URL` | Só em teste. Em produção: `<AUTH_ISSUER>/.well-known/jwks.json` |
 
-O token passa se: assinatura bate com o JWKS (ES256, RS256 ou EdDSA), `iss` e `aud` batem, `role = authenticated`, não é anônimo, `client_id` está em `AUTH_CLIENT_ID`, tem `session_id` e `sub`. A mesma conferência vale no `/mcp` e na API HTTP.
+O token passa se: assinatura bate com o JWKS (ES256, RS256 ou EdDSA), `iss` e `aud` batem, `role = authenticated`, não é anônimo, `client_id` está em `AUTH_CLIENT_ID`, tem `session_id` e `sub`. A mesma conferência vale no `/mcp` e na API HTTP; no `/mcp`, a `aud` precisa ser o próprio `/mcp`.
 
 **Convites — Já construído.** O mini-ID só aceita contas por convite. A ferramenta `invite` do MCP pede o convite em `POST <MINI_ID_URL>/api/invite` com o segredo `LAB_INVITE_TOKEN`, igual no Worker `mini-identity`. O mini-ID responde com o id da conta, que vira o id da pessoa no tenant.
 

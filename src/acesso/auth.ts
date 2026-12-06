@@ -1,43 +1,15 @@
 // =====================================================================
-// POWERHOUSE LAB · AUTENTICAÇÃO DO MCP
-// Identidade: mini-ID (Supabase Auth, OAuth 2.1). O token chega a cada
-// requisição e é verificado aqui com as chaves públicas do mini-ID, sem
-// chamar o Supabase. Autoridade: `lab_admins` e `memberships` no D1.
+// POWERHOUSE LAB · AUTENTICAÇÃO
+// Identidade: mini-ID (Supabase Auth, OAuth 2.1), que emite os tokens.
+// O Lab só os confere, com as chaves públicas do mini-ID, sem chamar o
+// Supabase. No /mcp, a porta é o OAuthResourceServer da Cloudflare (mcp.ts),
+// que usa verifyToken daqui. Autoridade: `lab_admins` e `memberships` no D1.
 // =====================================================================
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { type Env, HttpError, type Tenant, errorParts, problemResponse, tenantStub } from "../shared/util";
+import { type Env, HttpError, type Tenant, tenantStub } from "../shared/util";
 
 /** O que a pessoa pode acessar: admin do Lab e/ou papel em cada tenant (por id). */
 export type Access = { labAdmin: boolean; tenants: Map<string, "admin" | "member"> };
-
-export const reply = (data: unknown, status: number, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: { "content-type": "application/json", "cache-control": "no-store", ...headers },
-  });
-
-const metadataUrl = (env: Env) => {
-  const u = new URL(env.MCP_RESOURCE_URL);
-  return `${u.origin}/.well-known/oauth-protected-resource${u.pathname}`;
-};
-
-const unauthorized = (env: Env) =>
-  problemResponse("UNAUTHENTICATED", undefined, 401, { "www-authenticate": `Bearer resource_metadata="${metadataUrl(env)}"` });
-
-/** RFC 9728: diz ao Claude onde fazer login (o Supabase). */
-export function protectedResourceMetadata(env: Env) {
-  return reply(
-    {
-      resource: env.MCP_RESOURCE_URL,
-      authorization_servers: [env.AUTH_ISSUER],
-      bearer_methods_supported: ["header"],
-      scopes_supported: ["openid", "email", "profile", "offline_access"],
-      resource_name: "Powerhouse Lab",
-    },
-    200,
-    { "cache-control": "public, max-age=300" },
-  );
-}
 
 let jwks: { url: string; set: ReturnType<typeof createRemoteJWKSet> } | null = null;
 function keySet(env: Env) {
@@ -66,11 +38,14 @@ export const isJwt = (token: string) => /^[\w-]+\.[\w-]+\.[\w-]+$/.test(token);
 /** Lista de uma variável separada por vírgula (clientes OAuth e audiências aceitos). */
 const listOf = (v?: string) => (v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 
+/** O token conferido: quem é, para qual audiência, até quando e por qual cliente OAuth. */
+export type Verified = { who: Who; audience: string[]; expiresAt?: number; clientId: string };
+
 /**
  * Confere um token do mini-ID: assinatura (JWKS), emissor, audiência e cliente OAuth aceitos.
- * Lança 401 UNAUTHENTICATED ou 403 NO_ACCESS. Vale para o MCP e para o HTTP.
+ * Registra quem entrou. Lança 401 UNAUTHENTICATED.
  */
-export async function verifyPerson(token: string, env: Env): Promise<Person> {
+export async function verifyToken(token: string, env: Env): Promise<Verified> {
   const clients = listOf(env.AUTH_CLIENT_ID);
   if (!isJwt(token) || clients.length === 0) throw new HttpError(401, "token do mini-ID ausente ou inválido", "UNAUTHENTICATED");
   let claims: Record<string, unknown>;
@@ -98,22 +73,25 @@ export async function verifyPerson(token: string, env: Env): Promise<Person> {
   const name = [meta.full_name, meta.name, meta.display_name].find((v): v is string => typeof v === "string" && v.trim() !== "") ?? null;
   const who: Who = { sub: claims.sub, email: typeof claims.email === "string" ? claims.email : null, name };
   await recordIdentity(env, who);
-  const access = await accessOf(env, claims.sub);
-  if (!access.labAdmin && access.tenants.size === 0) throw new HttpError(403, `sem papel em nenhum tenant (${claims.sub})`, "NO_ACCESS");
+  const aud = claims.aud;
+  return {
+    who,
+    audience: Array.isArray(aud) ? aud.map(String) : typeof aud === "string" ? [aud] : [],
+    expiresAt: typeof claims.exp === "number" ? claims.exp : undefined,
+    clientId: claims.client_id,
+  };
+}
+
+/** O que a pessoa acessa; sem papel em lugar nenhum = 403 NO_ACCESS. */
+export async function personOf(env: Env, who: Who): Promise<Person> {
+  const access = await accessOf(env, who.sub);
+  if (!access.labAdmin && access.tenants.size === 0) throw new HttpError(403, `sem papel em nenhum tenant (${who.sub})`, "NO_ACCESS");
   return { access, who };
 }
 
-/** MCP: o mesmo login, com a resposta que o cliente MCP espera (401 com WWW-Authenticate). */
-export async function authenticate(req: Request, env: Env): Promise<Person | Response> {
-  const token = /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1];
-  if (!token) return unauthorized(env);
-  try {
-    return await verifyPerson(token, env);
-  } catch (err) {
-    const parts = errorParts(err);
-    if (parts?.code === "NO_ACCESS") return problemResponse("NO_ACCESS", undefined, 403, {}, { user_id: parts.detail.match(/\(([^)]+)\)/)?.[1] });
-    return unauthorized(env);
-  }
+/** Token do mini-ID → pessoa com acesso. Para a API HTTP; no /mcp, o OAuthResourceServer faz a primeira metade. */
+export async function verifyPerson(token: string, env: Env): Promise<Person> {
+  return personOf(env, (await verifyToken(token, env)).who);
 }
 
 /** Quem chama existe como pessoa em cada tenant que usa, com o mesmo id do mini-ID (linha em memberships, sem papel se ninguém deu). */

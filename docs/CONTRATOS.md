@@ -161,7 +161,7 @@ As SKILLs de sistema e dos tenants não são públicas: têm visibilidade e pede
 
 ## 5. MCP — Já construído
 
-`POST /mcp`, MCP 2026-07-28 sem estado; um servidor novo por requisição. Token do mini-ID obrigatório; sem token: 401 com `WWW-Authenticate: Bearer resource_metadata="…"`. Token válido de quem não é admin do Lab nem tem papel em algum tenant: 403 `NO_ACCESS`. Cada ferramenta respeita o papel de quem chama no tenant ([ARQUITETURA.md](ARQUITETURA.md#identidade-e-autoridade)); o que o papel não deixa ver responde `NOT_FOUND`.
+`POST /mcp`, MCP 2026-07-28 sem estado; um servidor novo por requisição. Token do mini-ID obrigatório; sem token: 401 com `WWW-Authenticate: Bearer resource_metadata="…", scope="openid email profile"` (do `OAuthResourceServer` da Cloudflare). Token válido de quem não é admin do Lab nem tem papel em algum tenant: 403 `NO_ACCESS`. Cada ferramenta respeita o papel de quem chama no tenant ([ARQUITETURA.md](ARQUITETURA.md#identidade-e-autoridade)); o que o papel não deixa ver responde `NOT_FOUND`.
 
 | Ferramenta | Escreve | Faz |
 |---|---|---|

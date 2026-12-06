@@ -20,7 +20,7 @@ import { adminRoutes, findTenant } from "./admin";
 import { LAB_VERSION, publicRoutes } from "./descoberta";
 import { type AppEnv, type LabRoute, type Mw, endpoint, honoPath } from "./endpoint";
 import { authorizeTenant, bearer, personRoutes, requireAdmin, requirePerson, tenantRoutes } from "./http";
-import { handleMcp } from "./mcp";
+import { throughMcpGate } from "./mcp";
 import { isAdmin } from "./papeis";
 
 const app = new Hono<AppEnv>();
@@ -82,7 +82,7 @@ app.notFound((c) => problemResponse("NOT_FOUND", `rota não encontrada: ${c.req.
 
 // ---------------------------------------------------------------- MCP
 
-app.all("/mcp", (c) => handleMcp(c.req.raw, c.env));
+app.all("/mcp", (c) => throughMcpGate(c.req.raw, c.env, c.executionCtx));
 
 // ---------------------------------------------------------------- rotas com contrato (chanfana)
 
