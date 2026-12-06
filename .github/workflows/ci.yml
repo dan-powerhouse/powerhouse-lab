@@ -50,11 +50,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # Contrato da main (base) contra o deste PR. Sem contrato na main ainda: compara consigo mesmo.
-      - run: git show "origin/${{ github.base_ref }}:docs/openapi.json" > /tmp/base.json 2>/dev/null || cp docs/openapi.json /tmp/base.json
+      # Fica dentro do workspace porque o oasdiff roda num container que só enxerga o workspace.
+      - run: git show "origin/${{ github.base_ref }}:docs/openapi.json" > base.openapi.json 2>/dev/null || cp docs/openapi.json base.openapi.json
       # Mudança que quebra a API falha, a não ser que o PR tenha o rótulo "quebra-a-api" (decisão explícita).
       - if: ${{ !contains(github.event.pull_request.labels.*.name, 'quebra-a-api') }}
         uses: oasdiff/oasdiff-action/breaking@4f50425ca28af94d3ece0bd23d5a59bc321eacd8 # v0.2.4
         with:
-          base: /tmp/base.json
+          base: base.openapi.json
           revision: docs/openapi.json
           fail-on: ERR

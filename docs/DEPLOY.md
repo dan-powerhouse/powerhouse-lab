@@ -63,7 +63,7 @@ Toda action fica fixada por SHA, com permissões mínimas; o Dependabot abre PR 
 Configuração que só o dono do repositório faz:
 
 1. **Branches → Add branch ruleset** para `main`: exigir PR; exigir os checks `Lab (Worker, testes, tela)`, `Contrato da API (sem quebra)`, `gitleaks`, `CodeQL (javascript-typescript)`, `CodeQL (actions)` e `review`; exigir branch atualizada; bloquear force push e exclusão.
-2. **Code security**: ligar Dependabot alerts e Dependabot security updates (secret scanning e push protection já estão ligados).
+2. **Code security**: ligar Dependency graph (o check `review` depende dele), Dependabot alerts e Dependabot security updates (secret scanning e push protection já estão ligados).
 3. **General → Pull Requests**: ligar "Automatically delete head branches".
 
 ## Regras de mudança
