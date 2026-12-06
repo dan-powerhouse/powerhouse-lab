@@ -3,7 +3,7 @@
 ## Visão geral
 
 ```
-Claude / apps / Queue ──► Worker powerhouse-lab ──► TenantDO (1 por tenant, SQLite)
+LLMs (MCP) / Queue / apps ──► Worker powerhouse-lab ──► TenantDO (1 por tenant, SQLite)
                               │                         │
                               │                         ├─► Workflows: powerhouse-lab-automation
                               │                         ├─► R2: powerhouse-lab-blobs

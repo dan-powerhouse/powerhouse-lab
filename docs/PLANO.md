@@ -65,7 +65,7 @@ O motor da Queue. Contrato aprovado: [CONTRATOS.md §7](CONTRATOS.md#7-despachan
 
 ## Ferramentas da Queue no MCP do Lab
 
-Mesmo servidor `/mcp`, mesmo login e mesmo filtro por papel. Equivalência com a Queue v2:
+A frente do LLM: a pessoa num chat de IA e os agentes autônomos usam a fila por aqui. Mesmo servidor `/mcp`, mesmo login e mesmo filtro por papel. Equivalência com a Queue v2:
 
 - [ ] `my_queue`: minha fila (`queue.list_my_cards`)
 - [ ] `answer_task`: responder com qualquer ação, inclusive delegar, adiar e pedir esclarecimento (`queue.respond_to_card`, `queue.request_clarification`)
@@ -75,11 +75,14 @@ Mesmo servidor `/mcp`, mesmo login e mesmo filtro por papel. Equivalência com a
 - [ ] `accept_task`: assumir uma tarefa (`queue.accept_card`) **(proposta)**
 - [x] `get_entity` já cobre o perfil de entidade (`queue.get_entity_profile`)
 - [ ] Card de tarefa no Claude (MCP Apps), respondível dentro do card
+- [ ] Agente com conta própria no mini-ID: a conta fica ligada a uma entidade `agent` (hoje toda conta vira `person`), com papel no tenant como qualquer membro **(proposta)**
 - [ ] Testes e docs
 
 ## Fase 3 — API da Queue e membros
 
 O backend que o frontend da Queue chama. Tudo em `/q/...`; nada de servidor próprio na Queue.
+
+- [ ] Decidir os pedidos da Queue (`docs/PEDIDOS-AO-LAB.md` no repo da Queue): caminhos de `/q`, formatos e erros com código, antes de construir
 
 - [ ] Cliente OAuth "Queue" no mini-ID, com `audience` própria. Passkey, link mágico e sessões ficam no mini-ID
 - [ ] Na Queue, cada pessoa entra com o papel que tem em `memberships` (o mesmo do MCP)

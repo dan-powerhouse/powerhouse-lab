@@ -43,6 +43,7 @@ const STATUS: Record<string, [string, string]> = {
   running: ["Rodando", "info"], waiting: ["Esperando", "warning"], done: ["Concluído", "success"], error: ["Erro", "danger"],
 };
 
+const ROLE_LABEL: Record<string, string> = { lab: "admin do Lab", admin: "admin do tenant", member: "membro" };
 const ACTIONS: Record<string, string> = {
   "entity.upsert": "Gravar", "entity.archive": "Arquivar", "relation.create": "Ligar", emit: "Avisar",
   "workflow.run": "Rodar workflow", snapshot: "Cópia no R2", "blob.put": "Guardar arquivo", http: "Chamar URL",
@@ -173,7 +174,7 @@ function labView(sc: Any) {
       h("div", {},
         h("div", { class: "eyebrow" }, "Powerhouse Lab"),
         h("h1", {}, tenant?.name ?? "Sem tenant"),
-        h("p", { class: "muted small" }, [sc.you?.email, sc.you?.role].filter(Boolean).join(" · "))),
+        h("p", { class: "muted small" }, [sc.you?.email, ROLE_LABEL[sc.you?.role] ?? sc.you?.role].filter(Boolean).join(" · "))),
       tenant ? pill(tenant.status) : null),
     switcher,
     tiles,

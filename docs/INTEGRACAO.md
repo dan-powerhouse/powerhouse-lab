@@ -1,5 +1,12 @@
 # Integração
 
+O Lab tem duas frentes sobre o mesmo backend, com a mesma identidade (mini-ID) e os mesmos papéis (`memberships`):
+
+- **MCP:** a frente para LLMs. Num chat de IA, a pessoa diz o que quer e o LLM traduz em ação no Lab. Agentes autônomos usam o mesmo MCP com a própria identidade e recebem tarefas da fila. As capacidades do tenant aparecem como SKILLs (`read_skill`).
+- **Queue:** a frente para pessoas, no celular. Só frontend; chama a API `/q` do Lab.
+
+Ferramentas da Queue no MCP e API `/q` são duas portas para a mesma fila e as mesmas regras.
+
 ## mini-ID (login) — Já construído
 
 O Lab é um servidor de recurso do mini-ID. Não chama o Supabase em cada pedido; confere o token sozinho.
@@ -49,16 +56,21 @@ As ferramentas `lab_overview`, `get_entity`, `register`, `update_entity`, `run_w
 
 Assinatura do card: raio + **POWERHOUSE LAB** em vetor (`ui/brand/powerhouse-lab.svg`, gerado por `ui/brand/wordmark.py`), preto `#000000` no claro e `#F2F2F2` no escuro.
 
+## Ferramentas da Queue no MCP — A construir (Fase 2b)
+
+No mesmo `/mcp`, com o mesmo login e o mesmo filtro por papel: `my_queue`, `answer_task`, `request`, `pulse` ([CONTRATOS.md §7](CONTRATOS.md#7-despachante-e-fila--a-construir-fase-2b)). Um agente autônomo entra com uma conta do mini-ID e vê a fila dele como a pessoa vê na Queue. Hoje toda conta do mini-ID vira uma pessoa no tenant; a conta de um agente ligada a uma entidade `agent` está no [PLANO.md](PLANO.md#ferramentas-da-queue-no-mcp-do-lab).
+
 ## Queue (frontend humano) — A construir (Fases 3 e 4)
 
 | Item | Como vai ser |
 |---|---|
-| Repositório | Próprio, só frontend |
+| Repositório | Próprio, só frontend (pronto localmente, ainda não publicado no GitHub) |
 | Lógica | Toda no Lab (despachante, fila, comunicador); a Queue só chama a API |
 | API | `/q/...` no Lab ([CONTRATOS.md §8](CONTRATOS.md#8-api-da-queue-e-membros--a-construir-fase-3)) |
 | Login | Cliente OAuth "Queue" no mini-ID |
 | Formato | Fila pessoal em cartões: aceitar, recusar, responder; base: tela Queue v2 mobile |
 | Tarefas | [PLANO.md](PLANO.md#fase-3--api-da-queue-e-membros) |
+| Pedidos da tela | `docs/PEDIDOS-AO-LAB.md` no repo da Queue: caminhos e formatos propostos para `/q`, a decidir antes de construir |
 
 ## Novo tipo de passo — Já construído (mecanismo)
 
