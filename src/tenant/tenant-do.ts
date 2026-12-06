@@ -41,7 +41,6 @@ export class TenantDO extends DurableObject<Env> {
       emit: (type, payload, actor) => this.gatilhos.emit(type, payload, actor),
     });
     this.espacos = new Espacos(core, this.registro, { rearm: () => this.gatilhos.rearm() });
-    this.espacos.migrate();
     this.execucoes = new Execucoes(core, this.espacos);
     this.gatilhos = new Gatilhos(core, this.execucoes);
   }

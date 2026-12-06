@@ -57,7 +57,8 @@ Assinatura do card: raio + **POWERHOUSE LAB** em vetor (`ui/brand/powerhouse-lab
 | Lógica | Toda no Lab (despachante, fila, comunicador); a Queue só chama a API |
 | API | `/q/...` no Lab ([CONTRATOS.md §8](CONTRATOS.md#8-api-da-queue-e-membros--a-construir-fase-3)) |
 | Login | Cliente OAuth "Queue" no mini-ID |
-| Formato | Fila pessoal em cartões: aceitar, recusar, responder |
+| Formato | Fila pessoal em cartões: aceitar, recusar, responder; base: tela Queue v2 mobile |
+| Tarefas | [PLANO.md](PLANO.md#fase-3--api-da-queue-e-membros) |
 
 ## Novo tipo de passo — Já construído (mecanismo)
 

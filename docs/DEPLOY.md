@@ -8,7 +8,7 @@
 | Quem faz | Workers Builds, ligado ao repo `dan-powerhouse/powerhouse-lab`, pasta raiz `/` |
 | Comando | `npx wrangler deploy` |
 | Configuração | `wrangler.jsonc` (a única fonte; nada é configurado à mão no painel além do segredo) |
-| Antes do merge | CI no PR: typecheck, tela gerada, testes, audit, dry-run, gitleaks |
+| Antes do merge | CI no PR: typecheck, tela e SKILLs geradas, testes, audit, dry-run, gitleaks |
 
 ## Recursos
 
@@ -55,6 +55,7 @@ Nada secreto vai no repositório. O `AUTH_CLIENT_ID` é público.
 2. No Claude, o conector do Lab: `lab_overview`, `search`, `get_entity` funcionam.
 3. Painel → Workers & Pages → Workflows → `powerhouse-lab-automation`: execuções novas concluem.
 4. R2 → `powerhouse-lab-blobs` → `tenants/<id>/snapshots/`: o backup diário continua aparecendo.
+5. R2 → `powerhouse-lab-skills`: `system/` e `catalog/` iguais a `skills/` do repositório.
 
 ## Voltar uma versão
 

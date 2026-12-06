@@ -24,7 +24,7 @@ export async function findTenant(env: Env, ref: string): Promise<Tenant> {
 }
 
 /** Todos os comandos do admin. Os mesmos rodam pelo console do D1 ou por HTTP. */
-export async function runCommand(env: Env, command: string, a: Record<string, any>): Promise<unknown> {
+async function runCommand(env: Env, command: string, a: Record<string, any>): Promise<unknown> {
   if (command === "provision_tenant") {
     if (!SLUG_RE.test(a.slug ?? "") || !a.name)
       throw new HttpError(400, "provision_tenant precisa de slug (a-z, 0-9, hífen) e name");

@@ -43,39 +43,6 @@ export class Espacos {
     private readonly hooks: EspacosHooks,
   ) {}
 
-  /**
-   * Tenants de antes das SKILLs: troca a tabela antiga (com os passos dentro)
-   * pela instalação. Sistema e capacidades passam a apontar para o catálogo;
-   * os workflows próprios do tenant ficam em workflows_legacy até virarem SKILL
-   * na primeira leitura, e então saem de lá.
-   */
-  migrate() {
-    const cols = new Set(this.c.q("PRAGMA table_info(workflows)").map((r) => String(r.name)));
-    if (!cols.has("scope")) return;
-    const tid = this.c.tenantId ?? "";
-    this.c.ctx.storage.transactionSync(() => {
-      this.c.sql.exec("CREATE TABLE IF NOT EXISTS workflows_legacy (entity_id TEXT PRIMARY KEY, definition TEXT NOT NULL)");
-      this.c.sql.exec("INSERT OR REPLACE INTO workflows_legacy SELECT entity_id, definition FROM workflows WHERE scope IN ('operation','personal')");
-      this.c.sql.exec(ESPACOS_SCHEMA[0]!.replace("CREATE TABLE IF NOT EXISTS workflows", "CREATE TABLE workflows_v2"));
-      this.c.sql.exec(
-        `INSERT INTO workflows_v2 (entity_id, skill_key, skill_version, visibility, owner_id, trigger_type, event_type,
-                                   schedule_every_seconds, next_run_at, enabled)
-         SELECT w.entity_id,
-                CASE w.scope WHEN 'system' THEN 'system/' || e.slug || '/' WHEN 'capability' THEN 'catalog/' || e.slug || '/'
-                     ELSE 'tenants/' || ? || '/' || e.slug || '/' END,
-                NULL,
-                CASE w.scope WHEN 'system' THEN 'lab' WHEN 'personal' THEN 'private' ELSE 'admins' END,
-                CASE WHEN w.scope = 'personal' THEN e.owner_id END,
-                w.trigger_type, w.event_type, w.schedule_every_seconds, w.next_run_at, w.enabled
-         FROM workflows w JOIN entities e ON e.id = w.entity_id`,
-        tid,
-      );
-      this.c.sql.exec("DROP TABLE workflows");
-      this.c.sql.exec("ALTER TABLE workflows_v2 RENAME TO workflows");
-      for (const s of ESPACOS_SCHEMA.slice(1)) this.c.sql.exec(s);
-    });
-  }
-
   private get bucket() {
     return this.c.env.SKILLS;
   }
@@ -227,12 +194,10 @@ export class Espacos {
 
   /**
    * Lê a SKILL na fonte. Se a versão mudou desde a última leitura, refaz o
-   * índice (marcas e gatilho) e o nome da entidade. Workflow próprio de antes
-   * das SKILLs vira SKILL aqui, uma vez.
+   * índice (marcas e gatilho) e o nome da entidade.
    */
   private async currentPackage(row: Row): Promise<SkillPackage | null> {
     let pkg = await readPackage(this.bucket, row.skill_key, validateDefinition);
-    if (!pkg && row.skill_key.startsWith("tenants/")) pkg = await this.adoptLegacy(row);
     if (!pkg && row.skill_key.startsWith("system/")) {
       await ensureCatalog(this.c.env);
       pkg = await readPackage(this.bucket, row.skill_key, validateDefinition);
@@ -265,7 +230,7 @@ export class Espacos {
         kind: "workflow", slug: pkg.skill.name, name: m.title, status: opts.keepState ? undefined : "active",
         owner_id: m.owner ?? undefined,
         // Só o apontamento: descrição, passos e marcas são lidos da SKILL.
-        data: { skill: key, scope: null, description: null } as Record<string, unknown>,
+        data: { skill: key },
       },
       actor,
     );
@@ -289,20 +254,6 @@ export class Espacos {
     return describe(this.workflowRow(e.id));
   }
 
-  /** Workflow próprio de antes das SKILLs: grava a SKILL com os passos guardados e apaga a cópia antiga. */
-  private async adoptLegacy(row: Row): Promise<SkillPackage | null> {
-    const exists = this.c.one("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'workflows_legacy'");
-    const legacy = exists ? this.c.one("SELECT definition FROM workflows_legacy WHERE entity_id = ?", row.id) : null;
-    if (!legacy) return null;
-    const pkg = await this.writeSkill(row.skill_key, {
-      name: row.slug, title: row.name, description: (out(row)!.data?.description as string) ?? "", visibility: row.visibility,
-      trigger: row.trigger_type, eventType: row.event_type, scheduleSeconds: row.schedule_every_seconds,
-      owner: row.skill_owner ?? null, definition: JSON.parse(legacy.definition),
-    });
-    this.c.sql.exec("DELETE FROM workflows_legacy WHERE entity_id = ?", row.id);
-    this.c.log("workflow.adopted", row.id, { skill: row.skill_key }, "skill:read");
-    return pkg;
-  }
 }
 
 /** Uma linha de instalação no formato das APIs. */
