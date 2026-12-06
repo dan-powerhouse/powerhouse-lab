@@ -5,7 +5,7 @@
 // chamar o Supabase. Autoridade: `lab_admins` e `memberships` no D1.
 // =====================================================================
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import type { Env } from "../shared/util";
+import { type Env, problemResponse } from "../shared/util";
 
 /** O que a pessoa pode acessar: admin do Lab e/ou papel em cada tenant (por id). */
 export type Access = { labAdmin: boolean; tenants: Map<string, "admin" | "member"> };
@@ -21,8 +21,8 @@ const metadataUrl = (env: Env) => {
   return `${u.origin}/.well-known/oauth-protected-resource${u.pathname}`;
 };
 
-const unauthorized = (env: Env, code = "UNAUTHENTICATED") =>
-  reply({ error: code }, 401, { "www-authenticate": `Bearer resource_metadata="${metadataUrl(env)}"` });
+const unauthorized = (env: Env) =>
+  problemResponse("UNAUTHENTICATED", undefined, 401, { "www-authenticate": `Bearer resource_metadata="${metadataUrl(env)}"` });
 
 /** RFC 9728: diz ao Claude onde fazer login (o Supabase). */
 export function protectedResourceMetadata(env: Env) {
@@ -87,7 +87,7 @@ export async function authenticate(req: Request, env: Env): Promise<{ access: Ac
   const who: Who = { sub: claims.sub, email: typeof claims.email === "string" ? claims.email : null, name };
   await recordIdentity(env, who);
   const access = await accessOf(env, claims.sub);
-  if (!access.labAdmin && access.tenants.size === 0) return reply({ error: "NO_ACCESS", user_id: claims.sub }, 403);
+  if (!access.labAdmin && access.tenants.size === 0) return problemResponse("NO_ACCESS", undefined, 403, {}, { user_id: claims.sub });
   return { access, who };
 }
 

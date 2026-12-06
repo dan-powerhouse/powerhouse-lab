@@ -7,9 +7,11 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { KINDS } from "../registro/tipos";
-import { type Env, type Tenant, cleanError, tenantStub } from "../shared/util";
+import { type ErrorCode, ERRORS } from "../shared/erros";
+import { type Env, type Tenant, errorParts, problemResponse, tenantStub } from "../shared/util";
 import { VIEW_HTML, VIEW_VERSION } from "../ui/view.gen";
-import { type Access, type Who, authenticate, reply } from "./auth";
+import { type Access, type Who, authenticate } from "./auth";
+import { Data, Id, Predicate, RegisterableKind, Steps } from "./esquemas";
 import { InviteError, requestInvite } from "./convites";
 import { type Role, isAdmin, runsWorkflow, seesRun, seesWorkflow } from "./papeis";
 
@@ -26,35 +28,19 @@ const uiMeta = (ui: UiMeta) => ({
 /** approval_granted_<id> (forma guardada) → approval.granted.<id> (forma de quem lê). */
 const readableEvent = (k: string) => (k.startsWith("approval_granted_") ? `approval.granted.${k.slice(17)}` : k);
 
-// ---------------------------------------------------------------- vocabulário de erros
-
-const ERRORS: Record<string, { message: string; nextAction: string }> = {
-  TENANT_REQUIRED: { message: "Há mais de um tenant e nenhum foi indicado.", nextAction: "Chame lab_overview para ver os tenants e repita passando `tenant`." },
-  TENANT_NOT_FOUND: { message: "Tenant não encontrado.", nextAction: "Chame lab_overview e use um slug da lista." },
-  TENANT_FORBIDDEN: { message: "Você não tem acesso a esse tenant.", nextAction: "Pare. Um admin do tenant pode convidar você." },
-  TENANT_INACTIVE: { message: "O tenant não está ativo (provisionando ou suspenso).", nextAction: "Não tente de novo agora; avise o usuário." },
-  FORBIDDEN: { message: "Seu papel neste tenant não permite isso.", nextAction: "Pare e avise o usuário. Um admin do tenant pode fazer isso." },
-  NOT_FOUND: { message: "Registro não encontrado neste tenant.", nextAction: "Use search para achar o id certo. Não invente ids." },
-  INVALID: { message: "Os dados enviados não passaram na validação.", nextAction: "Leia a mensagem de detalhe, corrija e tente uma vez." },
-  CONFLICT: { message: "Conflito com o estado atual (ex.: workflow desligado).", nextAction: "Leia o estado atual antes de tentar de novo." },
-  INVITES_UNAVAILABLE: { message: "O mini-ID não aceitou o pedido de convite agora.", nextAction: "Não repita. Avise o usuário; ele pode convidar em id.danpowerhouse.com/admin." },
-  INTERNAL: { message: "O Lab não conseguiu concluir a operação.", nextAction: "Não repita escritas às cegas. Releia o registro afetado." },
-};
+// ---------------------------------------------------------------- erros (vocabulário em shared/erros.ts)
 
 function toolError(code: string, detail?: string) {
-  const c = ERRORS[code] ? code : "INTERNAL";
-  return { isError: true as const, content: [{ type: "text" as const, text: JSON.stringify({ code: c, ...ERRORS[c], detail }) }] };
+  const c = (code in ERRORS ? code : "INTERNAL") as ErrorCode;
+  const { status: _s, ...e } = ERRORS[c];
+  return { isError: true as const, content: [{ type: "text" as const, text: JSON.stringify({ code: c, ...e, detail }) }] };
 }
 
 function fromException(err: unknown) {
-  const msg = cleanError(err);
-  const status = /\[(\d{3})\]/.exec(err instanceof Error ? err.message : String(err))?.[1];
   if (err instanceof ToolFailure) return toolError(err.code, err.detail);
   if (err instanceof InviteError) return toolError(err.code, err.message);
-  if (status === "404") return toolError("NOT_FOUND", msg);
-  if (status === "400") return toolError("INVALID", msg);
-  if (status === "403") return toolError("FORBIDDEN", msg);
-  if (status === "409") return toolError("CONFLICT", msg);
+  const parts = errorParts(err);
+  if (parts && parts.code !== "INTERNAL") return toolError(parts.code, parts.detail);
   console.error("mcp tool error", err);
   return toolError("INTERNAL");
 }
@@ -74,9 +60,9 @@ const OVERWRITE = { readOnlyHint: false, destructiveHint: true, idempotentHint: 
 
 const tenantArg = z.string().trim().min(2).max(48).optional()
   .describe("Slug do tenant. Pode omitir se você só tem acesso a um tenant ativo.");
-const id = z.string().trim().min(3).max(80);
-const record = z.record(z.string(), z.json());
-const REGISTERABLE = ["person", "agent", "machine", "object", "app"] as const;
+// Formatos compartilhados com o HTTP e o /openapi.json (./esquemas.ts).
+const id = Id;
+const record = Data;
 
 // ---------------------------------------------------------------- servidor
 
@@ -295,7 +281,7 @@ function buildServer(env: Env, access: Access, who: Who) {
     ui: { invoking: "Cadastrando…", invoked: "Cadastrado" },
   }, {
     tenant: tenantArg,
-    kind: z.enum(REGISTERABLE),
+    kind: RegisterableKind,
     name: z.string().trim().min(1).max(200),
     slug: z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).optional(),
     owner_id: id.optional().describe("id da pessoa responsável"),
@@ -341,7 +327,7 @@ function buildServer(env: Env, access: Access, who: Who) {
   }, {
     tenant: tenantArg,
     from: id,
-    predicate: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+    predicate: Predicate,
     to: id,
     data: record.optional(),
   }, async ({ tenant, from, predicate, to, data }) => {
@@ -373,13 +359,7 @@ function buildServer(env: Env, access: Access, who: Who) {
     trigger_type: z.enum(["manual", "schedule", "event"]).default("manual"),
     event_type: z.string().max(100).optional(),
     schedule_every_seconds: z.number().int().min(60).optional(),
-    steps: z.array(z.object({
-      id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
-      do: z.string(),
-      with: z.json().optional(),
-      if: z.string().optional(),
-      retries: z.number().int().min(0).max(10).optional(),
-    }).strict()).min(1).max(50),
+    steps: Steps,
   }, async ({ tenant, steps, ...w }) => {
     const t = await resolveTenant(tenant);
     const stub = tenantStub(env, t.id);
@@ -528,14 +508,14 @@ function buildServer(env: Env, access: Access, who: Who) {
 const MAX_BYTES = 1024 * 1024;
 
 export async function handleMcp(req: Request, env: Env): Promise<Response> {
-  if (req.method !== "POST") return reply({ error: "METHOD_NOT_ALLOWED" }, 405, { allow: "POST" });
+  if (req.method !== "POST") return problemResponse("METHOD_NOT_ALLOWED", "o /mcp só aceita POST", 405, { allow: "POST" });
   // Clientes MCP não mandam Origin; navegador de outro site manda. Bloqueia DNS rebinding / CSRF.
   const origin = req.headers.get("origin");
-  if (origin && origin !== new URL(env.MCP_RESOURCE_URL).origin) return reply({ error: "ORIGIN_NOT_ALLOWED" }, 403);
+  if (origin && origin !== new URL(env.MCP_RESOURCE_URL).origin) return problemResponse("ORIGIN_NOT_ALLOWED", origin);
   const auth = await authenticate(req, env);
   if (auth instanceof Response) return auth;
   const body = await req.arrayBuffer();
-  if (body.byteLength > MAX_BYTES) return reply({ error: "PAYLOAD_TOO_LARGE" }, 413);
+  if (body.byteLength > MAX_BYTES) return problemResponse("PAYLOAD_TOO_LARGE", "limite de 1 MB");
   const forwarded = new Request(req.url, { method: "POST", headers: req.headers, body });
   const handler = createMcpHandler(() => buildServer(env, auth.access, auth.who));
   try {

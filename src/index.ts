@@ -1,32 +1,53 @@
 // =====================================================================
 // POWERHOUSE LAB · ENTRADA DO WORKER
-// Só roteamento. Cada rota chama o módulo responsável:
-//   /mcp e /.well-known/oauth-protected-resource → acesso/mcp.ts, acesso/auth.ts
-//   /admin/...                                    → acesso/admin.ts
-//   /t/{tenant}/...                               → acesso/http.ts
-//   cron (a cada minuto)                          → acesso/admin.ts (admin_commands)
+// Só roteamento e o que vale para toda rota (limite de uso, CORS, erros).
+//   /mcp                     → acesso/mcp.ts (login mini-ID, papéis)
+//   tabela de rotas HTTP     → acesso/rotas.ts, com as rotas de:
+//     descoberta pública       acesso/descoberta.ts (+ /openapi.json)
+//     /admin/...               acesso/admin.ts
+//     /t/{tenant}/...          acesso/http.ts
+//   cron (a cada minuto)     → acesso/admin.ts (admin_commands)
 // Classes exportadas para o runtime: TenantDO e os dois Workflows.
 // =====================================================================
 import { adminRoutes, findTenant, processPending } from "./acesso/admin";
-import { protectedResourceMetadata } from "./acesso/auth";
-import { authorizeTenant, requireAdmin, tenantRoutes } from "./acesso/http";
+import { publicRoutes } from "./acesso/descoberta";
+import { authorizeTenant, bearer, requireAdmin, tenantRoutes } from "./acesso/http";
 import { handleMcp } from "./acesso/mcp";
+import { openapiDocument } from "./acesso/openapi";
+import { type Route, match, readInput } from "./acesso/rotas";
 import { ensureCatalog } from "./espacos/catalogo";
 import { AutomationWorkflow } from "./executor/automacao";
 import { ProvisionTenantWorkflow } from "./executor/provisionamento";
-import { type Env, HttpError, ensureControlPlane, errorResponse, json } from "./shared/util";
+import { type Env, HttpError, type Tenant, ensureControlPlane, errorResponse, json, problemResponse, sha256 } from "./shared/util";
 import { TenantDO } from "./tenant/tenant-do";
 
 export { TenantDO, ProvisionTenantWorkflow, AutomationWorkflow };
 
+const openapiRoute: Route = {
+  method: "GET", path: "/openapi.json", auth: "public", tag: "Descoberta", summary: "Este contrato (OpenAPI 3.1)",
+  response: { description: "OpenAPI 3.1", contentType: "application/openapi+json" },
+  handler: (c) => json(openapiDocument(ROUTES, c.env, c.url.origin), 200, { "content-type": "application/openapi+json", "cache-control": "public, max-age=300" }),
+};
+
+/** Todas as rotas HTTP. O roteador e o /openapi.json leem esta lista. */
+export const ROUTES: Route[] = [...publicRoutes, openapiRoute, ...adminRoutes, ...tenantRoutes];
+
 export default {
   async fetch(req, env) {
+    const url = new URL(req.url);
+    let res: Response;
     try {
-      await Promise.all([ensureControlPlane(env), ensureCatalog(env)]);
-      return await route(req, env);
+      if (req.method === "OPTIONS") return preflight(req, env, url);
+      const limited = await rateLimit(req, env);
+      if (limited) res = limited;
+      else {
+        await Promise.all([ensureControlPlane(env), ensureCatalog(env)]);
+        res = await route(req, env, url);
+      }
     } catch (err) {
-      return errorResponse(err);
+      res = errorResponse(err);
     }
+    return withCors(res, req, env, url);
   },
   async scheduled(_controller, env) {
     await Promise.all([ensureControlPlane(env), ensureCatalog(env)]);
@@ -34,34 +55,72 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-async function route(req: Request, env: Env): Promise<Response> {
-  const url = new URL(req.url);
-  const p = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
-
-  // MCP (login pelo mini-ID; papéis em lab_admins e memberships)
+async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (url.pathname === "/mcp") return handleMcp(req, env);
-  if (url.pathname.startsWith("/.well-known/oauth-protected-resource") && req.method === "GET") {
-    return protectedResourceMetadata(env);
-  }
 
-  if (p.length === 0) {
-    return json({
-      service: "Powerhouse Lab",
-      admin: "painel da Cloudflare → D1 → powerhouse-lab-control → Console (tabela admin_commands)",
-      api: ["/admin/tenants", "/admin/directory", "/admin/commands", "/t/{tenant}/entities", "/t/{tenant}/workflows"],
-    });
+  const found = match(ROUTES, req.method, url.pathname);
+  if (!found.route) {
+    if (found.allowed?.length) {
+      return problemResponse("METHOD_NOT_ALLOWED", `${req.method} ${url.pathname}`, 405, { allow: found.allowed.join(", ") });
+    }
+    throw new HttpError(404, `rota não encontrada: ${req.method} ${url.pathname} (veja /openapi.json)`);
   }
-
-  if (p[0] === "admin") {
-    requireAdmin(req, env);
-    return adminRoutes(req, env, p.slice(1), url);
-  }
-
-  if (p[0] === "t" && p[1]) {
-    const tenant = await findTenant(env, p[1]);
+  const r = found.route;
+  let tenant: Tenant | undefined;
+  if (r.auth === "admin") requireAdmin(req, env);
+  if (r.auth === "tenant") {
+    tenant = await findTenant(env, found.params.tenant!);
     await authorizeTenant(req, env, tenant);
-    return tenantRoutes(req, env, tenant, p.slice(2), url);
   }
+  const { query, body } = await readInput(r, req, url);
+  const res = await r.handler({ req, env, url, params: found.params, query, body, tenant });
+  return req.method === "HEAD" ? new Response(null, res) : res;
+}
 
-  throw new HttpError(404, "rota não encontrada");
+// ---------------------------------------------------------------- limite de uso
+
+async function rateLimit(req: Request, env: Env): Promise<Response | null> {
+  if (!env.RATE_LIMITER) return null;
+  const token = bearer(req);
+  const key = token ? `t:${sha256(token).slice(0, 32)}` : `ip:${req.headers.get("cf-connecting-ip") ?? "local"}`;
+  const { success } = await env.RATE_LIMITER.limit({ key });
+  return success ? null : problemResponse("RATE_LIMITED", "limite de 300 chamadas por minuto", 429, { "retry-after": "60" });
+}
+
+// ---------------------------------------------------------------- CORS
+
+const PUBLIC_PATHS = new Set(ROUTES.filter((r) => r.auth === "public").map((r) => r.path));
+
+/** Origem que pode ler a resposta: qualquer uma nas rotas públicas; a lista CORS_ORIGINS nas rotas com login. */
+function allowedOrigin(req: Request, env: Env, url: URL): string | null {
+  const origin = req.headers.get("origin");
+  if (PUBLIC_PATHS.has(url.pathname)) return "*";
+  if (!origin || url.pathname === "/mcp" || url.pathname.startsWith("/admin")) return null;
+  const list = (env.CORS_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return list.includes(origin) ? origin : null;
+}
+
+function preflight(req: Request, env: Env, url: URL): Response {
+  const allow = allowedOrigin(req, env, url);
+  if (!allow) return new Response(null, { status: 204 });
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "access-control-allow-origin": allow,
+      "access-control-allow-methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
+      "access-control-allow-headers": "authorization, content-type, idempotency-key",
+      "access-control-max-age": "600",
+      vary: "origin",
+    },
+  });
+}
+
+function withCors(res: Response, req: Request, env: Env, url: URL): Response {
+  const allow = allowedOrigin(req, env, url);
+  if (!allow) return res;
+  const out = new Response(res.body, res);
+  out.headers.set("access-control-allow-origin", allow);
+  out.headers.set("access-control-expose-headers", "link, retry-after, x-skill-version");
+  out.headers.append("vary", "origin");
+  return out;
 }

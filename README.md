@@ -4,6 +4,7 @@ Registry multitenant e motor de execução de processos na Cloudflare. Guarda **
 
 - Endereço: `https://lab.danpowerhouse.com` (MCP em `/mcp`)
 - Login: mini-ID (`https://id.danpowerhouse.com`, repo `dan-powerhouse/mini-iD`)
+- Descoberta: `https://lab.danpowerhouse.com/.well-known/api-catalog` e `/openapi.json` (o contrato HTTP, gerado do código)
 
 O Lab tem duas frentes sobre o mesmo backend, com a mesma identidade do mini-ID e os mesmos papéis:
 
@@ -26,6 +27,7 @@ As ferramentas da Queue no MCP e a API `/q` mostram a mesma fila, com as mesmas 
 | `powerhouse-lab-automation`: motor de workflows | Workflows | Já construído |
 | `powerhouse-lab-provision-tenant`: cria tenant | Workflows | Já construído |
 | Cron `* * * * *`: fila de comandos do admin | Cron Triggers | Já construído |
+| Limite de uso por token ou IP | Workers Rate Limiting | Já construído |
 
 ## Módulos do código
 

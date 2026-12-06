@@ -41,6 +41,18 @@ A lista única de tarefas do Powerhouse Lab. Inclui todo o backend de que o fron
 - [x] Workflow `private` só roda pelo dono
 - [x] `set_workflow_visibility` para promover; `invite` com papel no tenant
 
+## Lab autodescritivo
+
+Qualquer frontend se monta lendo o Lab, sem rota fixa no código.
+
+- [x] Descoberta pública: `/.well-known/api-catalog` (RFC 9727), `/openapi.json` (OpenAPI 3.1 gerado da tabela de rotas e dos esquemas Zod), cartão MCP, índice de SKILLs com a SKILL pública do Lab, `/health`, cabeçalho `Link` na raiz
+- [x] Tabela única de rotas HTTP com entrada validada; esquemas compartilhados com o MCP
+- [x] Erros HTTP em Problem Details (RFC 9457) com o mesmo vocabulário de códigos do MCP
+- [x] CORS por lista de origens; limite de uso nativo (Workers Rate Limiting)
+- [ ] `GET /me` (HTTP) e o mesmo no MCP: quem sou, tenants, papel, o que posso cadastrar e rodar, com os schemas dos formulários
+- [ ] `input` (JSON Schema) no `workflow.json`: valida a entrada e desenha o formulário; `onboard-*` e capacidades com schema
+- [ ] HTTP aceita token do mini-ID, com as regras de `papeis.ts`
+
 ## Fase 2b — Despachante e fila
 
 O motor da Queue. Contrato aprovado: [CONTRATOS.md §7](CONTRATOS.md#7-despachante-e-fila--a-construir-fase-2b).

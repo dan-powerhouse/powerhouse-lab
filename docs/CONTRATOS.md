@@ -124,35 +124,34 @@ Versão = os 16 primeiros caracteres do sha256 de `SKILL.md` + `workflow.json`. 
 
 ## 4. API HTTP — Já construído
 
-Respostas em JSON. Erro: `{ "error": "mensagem" }` com o status.
+**O contrato é o `/openapi.json`** (OpenAPI 3.1). Ele é gerado da tabela de rotas (`src/acesso/rotas.ts`) e dos esquemas Zod que validam cada entrada (`src/acesso/esquemas.ts`): rota nova só existe se estiver na tabela, e aparece documentada sozinha. Os mesmos esquemas valem no MCP.
 
-Admin (`Authorization: Bearer <ADMIN_TOKEN>`):
+| Grupo | Rotas | Quem chama |
+|---|---|---|
+| Descoberta | `/`, `/health`, `/openapi.json`, `/.well-known/api-catalog`, `/.well-known/mcp/server-card.json`, `/.well-known/agent-skills/index.json`, `/.well-known/oauth-protected-resource[/mcp]` | qualquer um, sem login |
+| Admin | `/admin/tenants`, `/admin/directory`, `/admin/commands` (§6) | `ADMIN_TOKEN` |
+| Tenant | `/t/{tenant}/...`: entidades, arquivo, relações, cadastro (`onboard`), workflows, SKILL, execuções, eventos, log | token do tenant ou `ADMIN_TOKEN`; tenant `active` (senão 423) |
 
-| Rota | Faz |
+Regras de toda rota:
+
+- **Entrada validada.** Campo a mais ou com formato errado: 400 `INVALID`, com o que falhou no `detail`.
+- **Erros em Problem Details (RFC 9457).** `application/problem+json` com `type`, `title`, `status`, `detail`, `next_action` e o `code` estável, o mesmo vocabulário do MCP (`src/shared/erros.ts`). Erro interno não mostra detalhe.
+- **Método errado:** 405 com `Allow`.
+- **Limite de uso:** 300 chamadas por minuto por token (ou por IP sem token), pelo rate limiting nativo. Passou: 429 `RATE_LIMITED` com `Retry-After`.
+- **CORS:** rotas públicas aceitam qualquer origem; rotas com login só as origens de `CORS_ORIGINS`; `/admin` e `/mcp` nenhuma.
+
+Descoberta, para quem chega sem saber nada:
+
+| Endereço | Formato |
 |---|---|
-| `GET /admin/tenants` | `v_tenant_overview` |
-| `GET /admin/directory?kind=&q=` | busca global |
-| `POST /admin/commands {command, args}` | roda um comando admin (§6) |
+| `/` | JSON com os endereços abaixo e cabeçalho `Link` (`api-catalog`, `service-desc`, `mcp-server-card`, `agent-skills`, `service-doc`) |
+| `/.well-known/api-catalog` | Linkset do RFC 9727 (`application/linkset+json`): API HTTP e MCP, cada um com descrição, docs e situação |
+| `/openapi.json` | OpenAPI 3.1 |
+| `/.well-known/mcp/server-card.json` | nome, versão, transporte `streamable-http` em `/mcp` e login |
+| `/.well-known/agent-skills/index.json` | Agent Skills Discovery 0.2.0: a SKILL pública "como usar o Lab", com `sha256` |
+| `/health` | `{status, version, d1_ms}` |
 
-Tenant (`Authorization: Bearer <token do tenant ou ADMIN_TOKEN>`), base `/t/<slug>`; tenant precisa estar `active` (senão 423):
-
-| Rota | Faz |
-|---|---|
-| `GET /` | tenant + workflows |
-| `GET /entities?kind=&status=&q=&limit=&after=` · `POST /entities` | listar · criar (não aceita `kind: workflow`) |
-| `GET` · `PATCH` · `DELETE /entities/<id>` | ver · editar · arquivar |
-| `PUT` · `GET /entities/<id>/blob` | gravar · ler arquivo |
-| `POST /relations` · `DELETE /relations/<id>` | ligar · desligar |
-| `POST /onboard/<kind>` | roda `onboard-<kind>` (202) |
-| `GET /workflows?visibility=&owner=` · `POST /workflows` | listar · salvar |
-| `GET` · `DELETE /workflows/<ref>` | ver · desligar |
-| `GET /workflows/<ref>/skill` | o `SKILL.md` (Markdown; `?format=json` traz instruções e passos) |
-| `POST /workflows/<ref>/run` | executar (202) |
-| `GET /runs?limit=` | execuções |
-| `POST /events/<type>` | emitir |
-| `GET /log?limit=&entity=` · `GET /log/verify` | log · verificar cadeia |
-
-`GET /.well-known/oauth-protected-resource[/mcp]` publica os metadados do recurso MCP (RFC 9728).
+As SKILLs de sistema e dos tenants não são públicas: têm visibilidade e pedem login.
 
 ## 5. MCP — Já construído
 
@@ -175,7 +174,7 @@ Tenant (`Authorization: Bearer <token do tenant ou ADMIN_TOKEN>`), base `/t/<slu
 | `emit_event` | sim (admin) | `emit` |
 | `my_queue`, `answer_task`, `pulse`, `request` | — | A construir (Fase 2b) |
 
-Erro de ferramenta: `isError: true` e texto JSON `{code, message, nextAction, detail}`. Códigos: `TENANT_REQUIRED`, `TENANT_NOT_FOUND`, `TENANT_FORBIDDEN`, `TENANT_INACTIVE`, `FORBIDDEN`, `INVITES_UNAVAILABLE`, `NOT_FOUND`, `INVALID`, `CONFLICT`, `INTERNAL`.
+Erro de ferramenta: `isError: true` e texto JSON `{code, message, nextAction, detail}`, com o mesmo vocabulário de códigos do HTTP (`src/shared/erros.ts`). A lista de códigos está no `/openapi.json` (`components.schemas.Problem`).
 
 ## 6. Comandos admin — Já construído
 

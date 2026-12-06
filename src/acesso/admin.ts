@@ -7,7 +7,10 @@ import {
   type Env, HttpError, SLUG_RE, type Tenant,
   cleanError, json, newToken, sha256, tenantStub,
 } from "../shared/util";
+import { z } from "zod";
 import { ensureCatalog } from "../espacos/catalogo";
+import { DirectoryQuery } from "./esquemas";
+import type { Route } from "./rotas";
 
 export const COMMANDS = [
   "provision_tenant", "suspend_tenant", "resume_tenant", "grant_capability", "revoke_capability",
@@ -19,7 +22,7 @@ const ONBOARD_KINDS = ["person", "agent", "machine", "object", "app"];
 export async function findTenant(env: Env, ref: string): Promise<Tenant> {
   if (!ref) throw new HttpError(400, "informe o tenant (slug ou id)");
   const t = await env.DB.prepare("SELECT id, slug, name, status FROM tenants WHERE slug = ? OR id = ?").bind(ref, ref).first<Tenant>();
-  if (!t) throw new HttpError(404, `tenant não encontrado: ${ref}`);
+  if (!t) throw new HttpError(404, `tenant não encontrado: ${ref}`, "TENANT_NOT_FOUND");
   return t;
 }
 
@@ -116,31 +119,41 @@ export async function processPending(env: Env) {
   }
 }
 
-export async function adminRoutes(req: Request, env: Env, p: string[], url: URL): Promise<Response> {
-  const [a] = p;
-  const read = env.DB.withSession("first-unconstrained");
+const AdminCommand = z.object({
+  command: z.enum(COMMANDS),
+  args: z.record(z.string(), z.json()).optional(),
+}).strict().meta({ id: "AdminCommand" });
 
-  if (a === "tenants" && req.method === "GET") {
-    const { results } = await read.prepare("SELECT * FROM v_tenant_overview ORDER BY created_at DESC").all();
-    return json(results);
-  }
-  if (a === "directory" && req.method === "GET") {
-    const kind = url.searchParams.get("kind");
-    const q = url.searchParams.get("q");
-    const { results } = await read.prepare(
-      `SELECT t.slug AS tenant, d.* FROM directory d JOIN tenants t ON t.id = d.tenant_id
-       WHERE (?1 IS NULL OR d.kind = ?1) AND (?2 IS NULL OR d.name LIKE '%' || ?2 || '%')
-       ORDER BY d.updated_at DESC LIMIT 200`,
-    ).bind(kind, q).all();
-    return json(results);
-  }
-  if (a === "commands" && req.method === "POST") {
-    const { command, args } = (await req.json()) as { command: string; args?: unknown };
-    if (!(COMMANDS as readonly string[]).includes(command)) throw new HttpError(400, `use um destes comandos: ${COMMANDS.join(", ")}`);
-    const argsJson = JSON.stringify(args ?? {});
-    const row = await env.DB.prepare("INSERT INTO admin_commands (command, args, status) VALUES (?, ?, 'running') RETURNING id")
-      .bind(command, argsJson).first<{ id: number }>();
-    return json(await execute(env, row!.id, command, argsJson));
-  }
-  throw new HttpError(404, "rotas admin: GET /admin/tenants · GET /admin/directory?kind=&q= · POST /admin/commands");
-}
+/** Rotas /admin (secret ADMIN_TOKEN). Entram na tabela de ./rotas.ts. */
+export const adminRoutes: Route[] = [
+  {
+    method: "GET", path: "/admin/tenants", auth: "admin", tag: "Admin", summary: "Tenants com contagem por tipo",
+    handler: async (c) => {
+      const { results } = await c.env.DB.withSession("first-unconstrained").prepare("SELECT * FROM v_tenant_overview ORDER BY created_at DESC").all();
+      return json(results);
+    },
+  },
+  {
+    method: "GET", path: "/admin/directory", auth: "admin", tag: "Admin", summary: "Diretório global (projeção de todos os tenants)",
+    query: DirectoryQuery,
+    handler: async (c) => {
+      const { results } = await c.env.DB.withSession("first-unconstrained").prepare(
+        `SELECT t.slug AS tenant, d.* FROM directory d JOIN tenants t ON t.id = d.tenant_id
+         WHERE (?1 IS NULL OR d.kind = ?1) AND (?2 IS NULL OR d.name LIKE '%' || ?2 || '%')
+         ORDER BY d.updated_at DESC LIMIT 200`,
+      ).bind(c.query.kind ?? null, c.query.q ?? null).all();
+      return json(results);
+    },
+  },
+  {
+    method: "POST", path: "/admin/commands", auth: "admin", tag: "Admin", summary: "Rodar um comando de administração",
+    description: `Os mesmos comandos da tabela admin_commands do D1: ${COMMANDS.join(", ")}.`,
+    body: AdminCommand,
+    handler: async (c) => {
+      const argsJson = JSON.stringify(c.body.args ?? {});
+      const row = await c.env.DB.prepare("INSERT INTO admin_commands (command, args, status) VALUES (?, ?, 'running') RETURNING id")
+        .bind(c.body.command, argsJson).first<{ id: number }>();
+      return json(await execute(c.env, row!.id, c.body.command, argsJson));
+    },
+  },
+];

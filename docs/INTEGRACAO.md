@@ -7,6 +7,17 @@ O Lab tem duas frentes sobre o mesmo backend, com a mesma identidade (mini-ID) e
 
 Ferramentas da Queue no MCP e API `/q` são duas portas para a mesma fila e as mesmas regras.
 
+## Descoberta — Já construído
+
+Qualquer frontend, app ou agente se acha no Lab sem nada fixo no código:
+
+1. `GET https://lab.danpowerhouse.com/.well-known/api-catalog` (RFC 9727) lista as APIs: HTTP e MCP.
+2. `GET /openapi.json` dá todas as rotas HTTP, com os formatos de entrada e os erros. É gerado do código.
+3. `GET /.well-known/mcp/server-card.json` descreve o servidor MCP e o login.
+4. `GET /.well-known/agent-skills/index.json` lista a SKILL pública que ensina um agente a usar o Lab.
+
+Detalhes e regras (erros, CORS, limite de uso): [CONTRATOS.md §4](CONTRATOS.md#4-api-http--já-construído).
+
 ## mini-ID (login) — Já construído
 
 O Lab é um servidor de recurso do mini-ID. Não chama o Supabase em cada pedido; confere o token sozinho.

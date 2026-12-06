@@ -72,6 +72,12 @@ UPDATE admin_commands SET result = NULL WHERE id = <id>;
 UPDATE api_tokens SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE label = 'meu-app';
 ```
 
+## Limite de uso e navegadores
+
+- **Limite:** 300 chamadas por minuto por token (ou por IP sem token), no binding `RATE_LIMITER` (`wrangler.jsonc`). Passou: 429 com `Retry-After`.
+- **Navegadores (CORS):** só as origens da variável `CORS_ORIGINS` (`wrangler.jsonc`, separadas por vírgula) chamam as rotas com login. Para liberar um frontend novo, acrescente a origem e faça deploy.
+- **Situação:** `GET https://lab.danpowerhouse.com/health`.
+
 ## Onde ver cada coisa
 
 | O quê | Onde |

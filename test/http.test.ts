@@ -12,7 +12,8 @@ describe("rotas HTTP", () => {
     expect(await r.json()).toMatchObject({ service: "Powerhouse Lab" });
     const n = await call("/nada");
     expect(n.status).toBe(404);
-    expect(await n.json()).toEqual({ error: "rota não encontrada" });
+    expect(n.headers.get("content-type")).toContain("application/problem+json");
+    expect(await n.json()).toMatchObject({ status: 404, code: "NOT_FOUND", detail: "rota não encontrada: GET /nada (veja /openapi.json)" });
   });
 
   it("admin exige o token", async () => {
@@ -53,7 +54,10 @@ describe("rotas HTTP", () => {
     const { slug } = await newTenant("http");
     expect((await call(`/t/${slug}`)).status).toBe(401);
     expect((await call(`/t/${slug}`, { headers: { authorization: "Bearer rg_falso" } })).status).toBe(403);
-    expect((await call(`/t/nao-existe-${uid()}`, { headers: ADMIN })).status).toBe(404);
+    const ghost = await call(`/t/nao-existe-${uid()}`, { headers: ADMIN });
+    expect(ghost.status).toBe(404);
+    expect(((await ghost.json()) as any).code).toBe("TENANT_NOT_FOUND");
+    expect(((await (await call(`/t/${slug}`, { headers: { authorization: "Bearer rg_falso" } })).json()) as any).code).toBe("TENANT_FORBIDDEN");
 
     const tok = (await admin("issue_token", { tenant: slug })).result.token;
     const h = { authorization: `Bearer ${tok}`, "content-type": "application/json" };
@@ -62,8 +66,11 @@ describe("rotas HTTP", () => {
     const wfAsEntity = await post("/entities", { kind: "workflow", name: "x" });
     expect(wfAsEntity.status).toBe(400);
     expect((await post("/entities", "{")).status).toBe(400);
+    const withId = await post("/entities", { kind: "object", name: "Cadeira", id: "escolhido" });
+    expect(withId.status).toBe(400);
+    expect(((await withId.json()) as any)).toMatchObject({ code: "INVALID", detail: expect.stringContaining("id") });
 
-    const created = await post("/entities", { kind: "object", name: "Cadeira", slug: "cadeira-1", id: "ignorado" });
+    const created = await post("/entities", { kind: "object", name: "Cadeira", slug: "cadeira-1" });
     expect(created.status).toBe(201);
     const e = (await created.json()) as any;
     expect(e.id).toMatch(/^obj_/);
@@ -108,7 +115,10 @@ describe("rotas HTTP", () => {
     expect((await call(`/t/${slug}/entities/${e.id}`, { method: "DELETE", headers: h })).status).toBe(200);
     const nf = await call(`/t/${slug}/xyz`, { headers: h });
     expect(nf.status).toBe(404);
-    expect(await nf.json()).toEqual({ error: `rota não encontrada: GET /t/${slug}/xyz` });
+    expect(((await nf.json()) as any).code).toBe("NOT_FOUND");
+    const wrongMethod = await call(`/t/${slug}/runs`, { method: "POST", headers: h });
+    expect(wrongMethod.status).toBe(405);
+    expect(wrongMethod.headers.get("allow")).toBe("GET");
 
     await admin("suspend_tenant", { tenant: slug });
     expect((await call(`/t/${slug}`, { headers: h })).status).toBe(423);
