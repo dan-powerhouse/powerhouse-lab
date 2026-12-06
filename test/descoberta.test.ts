@@ -115,7 +115,8 @@ describe("HTTP: CORS, método, validação", () => {
   it("limite de uso nativo: passou de 300 por minuto, 429 com Retry-After", async () => {
     const headers = { "cf-connecting-ip": `203.0.113.${Math.floor(Math.random() * 250)}` };
     let last: Response | null = null;
-    for (let i = 0; i < 301; i++) last = await call("/.well-known/mcp/server-card.json", { headers });
+    // A janela do limitador é fixa (60 s): se o laço cruzar a virada, a contagem recomeça. Até 2 janelas, chega no 429.
+    for (let i = 0; i < 602 && last?.status !== 429; i++) last = await call("/.well-known/mcp/server-card.json", { headers });
     expect(last!.status).toBe(429);
     expect(last!.headers.get("retry-after")).toBe("60");
     expect(((await last!.json()) as any).code).toBe("RATE_LIMITED");
