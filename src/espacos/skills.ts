@@ -15,12 +15,12 @@
 // =====================================================================
 import { type Skill, formatSkill, parseSkill } from "agents/skills";
 import { HttpError, sha256 } from "../shared/util";
-import { type StepDefinition, TRIGGERS, VISIBILITIES, type Visibility, type WorkflowType, typeOf } from "./tipos";
+import { type Definition, TRIGGERS, VISIBILITIES, type Visibility, type WorkflowType, typeOf } from "./tipos";
 
 const SKILL_FILE = "SKILL.md";
 const WORKFLOW_FILE = "workflow.json";
 
-export type Definition = { steps: StepDefinition[] };
+export type { Definition } from "./tipos";
 
 /** O que o Lab lê do cabeçalho (metadata) de uma SKILL. */
 export type SkillMeta = {

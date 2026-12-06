@@ -7,6 +7,17 @@ O Lab tem duas frentes sobre o mesmo backend, com a mesma identidade (mini-ID) e
 
 Ferramentas da Queue no MCP e API `/q` são duas portas para a mesma fila e as mesmas regras.
 
+## Descoberta — Já construído
+
+Qualquer frontend, app ou agente se acha no Lab sem nada fixo no código:
+
+1. `GET https://lab.danpowerhouse.com/.well-known/api-catalog` (RFC 9727) lista as APIs: HTTP e MCP.
+2. `GET /openapi.json` dá todas as rotas HTTP, com os formatos de entrada e os erros. É gerado do código.
+3. `GET /.well-known/mcp/server-card.json` descreve o servidor MCP e o login.
+4. `GET /.well-known/agent-skills/index.json` lista a SKILL pública que ensina um agente a usar o Lab.
+
+Detalhes e regras (erros, CORS, limite de uso): [CONTRATOS.md §4](CONTRATOS.md#4-api-http--já-construído).
+
 ## mini-ID (login) — Já construído
 
 O Lab é um servidor de recurso do mini-ID. Não chama o Supabase em cada pedido; confere o token sozinho.
@@ -15,11 +26,11 @@ O Lab é um servidor de recurso do mini-ID. Não chama o Supabase em cada pedido
 |---|---|
 | `MCP_RESOURCE_URL` | `https://lab.danpowerhouse.com/mcp` |
 | `AUTH_ISSUER` | `https://yhxvckavuwghgzbqrcxm.supabase.co/auth/v1` |
-| `AUTH_AUDIENCE` | `https://lab.danpowerhouse.com/mcp` |
-| `AUTH_CLIENT_ID` | Client ID do cliente "Powerhouse Lab · Claude" (vem do deploy do mini-ID) |
+| `AUTH_AUDIENCE` | `https://lab.danpowerhouse.com/mcp` (lista separada por vírgula, se houver mais de uma) |
+| `AUTH_CLIENT_ID` | Client IDs aceitos, separados por vírgula. Hoje: o cliente "Powerhouse Lab · Claude" (vem do deploy do mini-ID). A Queue e os agentes entram aqui |
 | `AUTH_JWKS_URL` | Só em teste. Em produção: `<AUTH_ISSUER>/.well-known/jwks.json` |
 
-O token passa se: assinatura bate com o JWKS (ES256, RS256 ou EdDSA), `iss` e `aud` batem, `role = authenticated`, não é anônimo, `client_id` = `AUTH_CLIENT_ID`, tem `session_id` e `sub`.
+O token passa se: assinatura bate com o JWKS (ES256, RS256 ou EdDSA), `iss` e `aud` batem, `role = authenticated`, não é anônimo, `client_id` está em `AUTH_CLIENT_ID`, tem `session_id` e `sub`. A mesma conferência vale no `/mcp` e na API HTTP.
 
 **Convites — Já construído.** O mini-ID só aceita contas por convite. A ferramenta `invite` do MCP pede o convite em `POST <MINI_ID_URL>/api/invite` com o segredo `LAB_INVITE_TOKEN`, igual no Worker `mini-identity`. O mini-ID responde com o id da conta, que vira o id da pessoa no tenant.
 
@@ -36,13 +47,14 @@ Configurações → Conectores → Adicionar conector personalizado:
 
 Depois do primeiro login, a pessoa aparece em `v_identities`. Para usar as ferramentas, ela precisa de um papel num tenant (convite com `invite`) ou ser admin do Lab (ver [OPERACAO.md](OPERACAO.md#acessos)).
 
-## Apps pela API HTTP — Já construído
+## Apps e frontends pela API HTTP — Já construído
 
-1. Gere um token do tenant: comando `issue_token` (ver [OPERACAO.md](OPERACAO.md)).
-2. Chame `https://lab.danpowerhouse.com/t/<slug>/...` com `Authorization: Bearer <token>`.
-3. Rotas e formatos: [CONTRATOS.md §4](CONTRATOS.md#4-api-http--já-construído).
+Duas formas de entrar:
 
-O token vale só para aquele tenant. Toda escrita vai para o log com `actor = api`.
+- **Pessoa (frontend):** o token do mini-ID da pessoa em `Authorization: Bearer`. Cada rota respeita o papel dela no tenant. Toda escrita vai para o log com `actor = http:<id>`. O cliente OAuth do frontend precisa estar em `AUTH_CLIENT_ID` e o domínio em `CORS_ORIGINS`.
+- **App (servidor):** um token do tenant (comando `issue_token`, ver [OPERACAO.md](OPERACAO.md)). Vale só para aquele tenant, como admin do tenant. Toda escrita vai para o log com `actor = api`.
+
+Um frontend se monta assim: `GET /me` (tenants, papel, permissões, cadastros e workflows com o schema dos formulários), depois as rotas de `/openapi.json`. Rotas e formatos: [CONTRATOS.md §4](CONTRATOS.md#4-api-http--já-construído).
 
 ## Cards no Claude e no ChatGPT (MCP Apps) — Já construído
 

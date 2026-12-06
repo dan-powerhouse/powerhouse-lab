@@ -7,6 +7,7 @@
 import schema from "./schema.sql";
 import { type TenantCore, out } from "../tenant/core";
 import type { Espacos } from "../espacos/espacos";
+import { checkInput } from "../espacos/validacao";
 import { HttpError, newId, now, splitSql } from "../shared/util";
 
 export const EXECUTOR_SCHEMA = splitSql(schema);
@@ -19,6 +20,7 @@ export class Execucoes {
     if (!w.enabled || w.status !== "active") throw new HttpError(409, `workflow ${w.slug ?? w.id} está desligado`);
     // A execução leva os passos da versão atual da SKILL: editar a SKILL depois não muda uma execução em andamento.
     const { definition, skill } = await this.espacos.resolveForRun(w);
+    checkInput(definition, input, w.slug ?? w.id);
     const runId = newId("run");
     this.c.sql.exec(
       "INSERT INTO runs (id, workflow_id, trigger, status, input, started_at) VALUES (?, ?, ?, 'running', ?, ?)",

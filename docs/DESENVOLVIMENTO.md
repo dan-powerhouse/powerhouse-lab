@@ -1,5 +1,7 @@
 # Desenvolvimento
 
+> **Regra de base: não escrever infraestrutura.** Antes de qualquer código que não seja do domínio (roteador, fila, agendador, validador, migração, cache, autenticação, motor de execução), procure o produto pronto: Cloudflare primeiro (Workers, Workflows, Queues, Durable Objects, D1, R2, Rate Limiting, Dynamic Workers, Agents SDK, Code Mode), depois bibliotecas padrão do ecossistema (Hono, chanfana, Zod). Código nosso é só o domínio: registro, papéis, SKILLs, log encadeado e as regras de cada tenant. Todo PR diz qual produto pronto foi considerado.
+
 ## Requisitos
 
 Node 22. Tudo roda local: os testes e o `wrangler dev` simulam D1, R2, Durable Objects e Workflows.
@@ -23,15 +25,17 @@ Node 22. Tudo roda local: os testes e o `wrangler dev` simulam D1, R2, Durable O
 ```
 src/
   index.ts            entrada: só roteamento
-  acesso/             mcp.ts, auth.ts, papeis.ts, admin.ts, http.ts, convites.ts
+  acesso/             api.ts (app Hono + chanfana), endpoint.ts (declarar uma rota), esquemas.ts, http.ts, admin.ts, descoberta.ts,
+                      mcp.ts, auth.ts, papeis.ts, convites.ts
   registro/           registro.ts, tipos.ts, schema.sql
   espacos/            espacos.ts, skills.ts, catalogo.ts, validacao.ts, tipos.ts, schema.sql
                       catalogo.gen.ts (gerado: o catálogo que entra no Worker)
   executor/           automacao.ts, provisionamento.ts, passos.ts, execucoes.ts, gatilhos.ts, schema.sql
   tenant/             tenant-do.ts, core.ts, schema.sql
-  shared/             util.ts
+  shared/             util.ts, erros.ts (vocabulário de erros do MCP e do HTTP)
   ui/view.gen.ts      gerado (não editar)
-skills/               catálogo do Lab: system/ e catalog/, uma pasta por SKILL; build.mjs gera o catálogo
+skills/               catálogo do Lab: system/ e catalog/, uma pasta por SKILL; build.mjs gera o catálogo;
+                      publicas/: a SKILL pública do Lab (servida em /.well-known/agent-skills/)
 ui/                   código da tela dos cards
 migrations/           schema do D1 (aplicado pelo Worker)
 test/                 testes
@@ -45,6 +49,8 @@ docs/                 esta documentação
 - **Dependência entre módulos** passa pelo construtor (ganchos ligados no `TenantDO`), nunca por import circular de instância.
 - **Vocabulário no módulo dono:** `KINDS`/`STATUSES` em `registro/tipos.ts`, `VISIBILITIES` e `TRIGGERS` em `espacos/tipos.ts`, `ACTIONS` em `executor/passos.ts`, `COMMANDS` em `acesso/admin.ts`.
 - **Papéis:** quem vê e faz o quê fica só em `acesso/papeis.ts`.
+- **Rota HTTP nova** entra numa das listas de `http.ts`, `admin.ts` ou `descoberta.ts`, com o esquema de entrada em `acesso/esquemas.ts`. O `api.ts` registra no Hono pelo chanfana, que valida e documenta.
+- **Erro novo** entra em `shared/erros.ts`: o código vale no MCP e no HTTP.
 - **Erros** com `HttpError(status, mensagem)`; a mensagem é para pessoas, em português.
 - **Toda escrita** passa por `core.log(...)` com o `actor` certo.
 - **Schema** só com `CREATE ... IF NOT EXISTS`. Mudança em tabela existente = migração explícita + teste.
@@ -56,7 +62,9 @@ docs/                 esta documentação
 |---|---|
 | `test/unit.test.ts` | variáveis dos passos, utilitários, vocabulários, registro de passos, superfície RPC |
 | `test/registro.test.ts` | registro, identidades do mini-ID, log, snapshot, workflows, motor (passos, espera, eventos, falha) |
-| `test/http.test.ts` | rotas, tokens, provisionamento completo, comandos admin, cron |
+| `test/http.test.ts` | rotas, tokens, validação, Problem Details, provisionamento completo, comandos admin, cron |
+| `test/eu.test.ts` | `GET /me` e a ferramenta `me` (o mesmo resultado), HTTP com token do mini-ID por papel, schema da entrada dos workflows |
+| `test/descoberta.test.ts` | raiz e `Link`, health, catálogo de APIs, OpenAPI cobrindo toda rota, cartão MCP, índice de SKILLs com digest, CORS, limite de uso, 405 |
 | `test/mcp.test.ts` | metadados, autenticação, papéis (admin do Lab, admin e membro do tenant), todas as ferramentas |
 | `test/skills.test.ts` | padrão Agent Skills, catálogo no R2 lido pelo Agents SDK, fonte única, marcas, versão por execução, SKILL quebrada, capacidades (referência e versão própria), promoção |
 

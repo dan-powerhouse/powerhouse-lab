@@ -83,7 +83,7 @@ Cada workflow é uma pasta no padrão [Agent Skills](https://developers.cloudfla
 ```
 <nome>/
   SKILL.md        cabeçalho + instruções em Markdown
-  workflow.json   { "steps": [...] }  (o formato acima)
+  workflow.json   { "input": {JSON Schema}, "steps": [...] }  (os passos no formato acima)
 ```
 
 ```markdown
@@ -114,6 +114,8 @@ metadata:
 | `metadata.lab-default` | só no catálogo: `"true"` entra em todo tenant novo |
 | `metadata.lab-origin` | versão própria de uma capacidade: `catalog/<nome>@<versão>`; promovido: `promoted:<dono>` |
 
+**Entrada (`input`).** JSON Schema (draft 2020-12, `type: object`) opcional em `workflow.json`. O Lab confere a entrada antes de a execução começar (400 `INVALID`, nada é criado) e devolve o schema em `read_skill`, em `GET /me` e em `GET /t/{tenant}`, para frontends desenharem o formulário. Os `onboard-*`, `offboard-entity` e `aprovacao-de-cadastro` têm schema.
+
 Versão = os 16 primeiros caracteres do sha256 de `SKILL.md` + `workflow.json`. Qualquer aviso do parser oficial (`parseSkill` de `agents/skills`) recusa a SKILL.
 
 ## 3. Eventos — Já construído
@@ -124,35 +126,38 @@ Versão = os 16 primeiros caracteres do sha256 de `SKILL.md` + `workflow.json`. 
 
 ## 4. API HTTP — Já construído
 
-Respostas em JSON. Erro: `{ "error": "mensagem" }` com o status.
+**O contrato é o `/openapi.json`** (OpenAPI 3.1), com a tela navegável em `/docs`. Quem gera e valida é o **chanfana** (biblioteca da Cloudflare sobre o Hono), a partir das rotas declaradas em `src/acesso/` e dos esquemas Zod de `src/acesso/esquemas.ts`: rota nova aparece documentada sozinha. Os mesmos esquemas valem no MCP.
 
-Admin (`Authorization: Bearer <ADMIN_TOKEN>`):
+| Grupo | Rotas | Quem chama |
+|---|---|---|
+| Descoberta | `/`, `/health`, `/openapi.json`, `/docs`, `/.well-known/api-catalog`, `/.well-known/mcp/server-card.json`, `/.well-known/agent-skills/index.json`, `/.well-known/oauth-protected-resource[/mcp]` | qualquer um, sem login |
+| Admin | `/admin/tenants`, `/admin/directory`, `/admin/commands` (§6) | `ADMIN_TOKEN` |
+| Eu | `/me` | token do mini-ID |
+| Tenant | `/t/{tenant}/...`: o tenant e o que posso nele, entidades, arquivo, relações, cadastro (`onboard`), workflows, SKILL, execuções, eventos, log | token do mini-ID (vale o papel da pessoa), token de app do tenant (vale como admin do tenant) ou `ADMIN_TOKEN` (admin do Lab); tenant `active` (senão 423) |
 
-| Rota | Faz |
+Regras de toda rota:
+
+- **Papel.** Com token do mini-ID, cada rota respeita o papel no tenant ([ARQUITETURA.md](ARQUITETURA.md#identidade-e-autoridade)): escrita no registro, eventos e log pedem admin (403 `FORBIDDEN`); o que o papel não vê responde 404.
+- **Entrada validada.** Campo a mais ou com formato errado: 400 `INVALID`, com o que falhou no `detail`.
+- **Erros em Problem Details (RFC 9457).** `application/problem+json` com `type`, `title`, `status`, `detail`, `next_action` e o `code` estável, o mesmo vocabulário do MCP (`src/shared/erros.ts`). Erro interno não mostra detalhe.
+- **Método errado:** 405 com `Allow`.
+- **Limite de uso:** 300 chamadas por minuto por token (ou por IP sem token), pelo rate limiting nativo. Passou: 429 `RATE_LIMITED` com `Retry-After`.
+- **CORS:** rotas públicas aceitam qualquer origem; rotas com login só as origens de `CORS_ORIGINS`; `/admin` e `/mcp` nenhuma.
+
+**`GET /me`** (e a ferramenta `me` do MCP): quem sou, meus tenants e o papel em cada um; para um tenant (`?tenant=`, ou o único ativo), o que o papel permite (`can`), os tipos que posso cadastrar (`register`) e os workflows que posso ver e rodar (`workflows`, com `can_run`), cada um com o schema `input`. `GET /t/{tenant}` devolve o mesmo bloco do tenant. É o que um frontend lê para se montar.
+
+Descoberta, para quem chega sem saber nada:
+
+| Endereço | Formato |
 |---|---|
-| `GET /admin/tenants` | `v_tenant_overview` |
-| `GET /admin/directory?kind=&q=` | busca global |
-| `POST /admin/commands {command, args}` | roda um comando admin (§6) |
+| `/` | JSON com os endereços abaixo e cabeçalho `Link` (`api-catalog`, `service-desc`, `mcp-server-card`, `agent-skills`, `service-doc`) |
+| `/.well-known/api-catalog` | Linkset do RFC 9727 (`application/linkset+json`): API HTTP e MCP, cada um com descrição, docs e situação |
+| `/openapi.json` | OpenAPI 3.1 |
+| `/.well-known/mcp/server-card.json` | nome, versão, transporte `streamable-http` em `/mcp` e login |
+| `/.well-known/agent-skills/index.json` | Agent Skills Discovery 0.2.0: a SKILL pública "como usar o Lab", com `sha256` |
+| `/health` | `{status, version, d1_ms}` |
 
-Tenant (`Authorization: Bearer <token do tenant ou ADMIN_TOKEN>`), base `/t/<slug>`; tenant precisa estar `active` (senão 423):
-
-| Rota | Faz |
-|---|---|
-| `GET /` | tenant + workflows |
-| `GET /entities?kind=&status=&q=&limit=&after=` · `POST /entities` | listar · criar (não aceita `kind: workflow`) |
-| `GET` · `PATCH` · `DELETE /entities/<id>` | ver · editar · arquivar |
-| `PUT` · `GET /entities/<id>/blob` | gravar · ler arquivo |
-| `POST /relations` · `DELETE /relations/<id>` | ligar · desligar |
-| `POST /onboard/<kind>` | roda `onboard-<kind>` (202) |
-| `GET /workflows?visibility=&owner=` · `POST /workflows` | listar · salvar |
-| `GET` · `DELETE /workflows/<ref>` | ver · desligar |
-| `GET /workflows/<ref>/skill` | o `SKILL.md` (Markdown; `?format=json` traz instruções e passos) |
-| `POST /workflows/<ref>/run` | executar (202) |
-| `GET /runs?limit=` | execuções |
-| `POST /events/<type>` | emitir |
-| `GET /log?limit=&entity=` · `GET /log/verify` | log · verificar cadeia |
-
-`GET /.well-known/oauth-protected-resource[/mcp]` publica os metadados do recurso MCP (RFC 9728).
+As SKILLs de sistema e dos tenants não são públicas: têm visibilidade e pedem login.
 
 ## 5. MCP — Já construído
 
@@ -161,13 +166,14 @@ Tenant (`Authorization: Bearer <token do tenant ou ADMIN_TOKEN>`), base `/t/<slu
 | Ferramenta | Escreve | Faz |
 |---|---|---|
 | `lab_overview` | não | tenants com o seu papel em cada um (`lab`, `admin`, `member`) e foco: workflows, execuções e esperas que você pode ver |
+| `me` | não | o mesmo de `GET /me`: tenants, papel, permissões, cadastros e workflows que você pode ver e rodar, com o schema da entrada |
 | `search` | não | `listEntities` |
 | `get_entity` | não | entidade + 20 últimos eventos |
 | `register` | sim (admin) | roda `onboard-<kind>` e espera até 10 s |
 | `update_entity` | sim (admin) | `upsertEntity` por id |
 | `relate` | sim (admin) | `relate` |
 | `save_workflow` | sim | grava a SKILL no lugar do tenant; `visibility` `private` (padrão, dono = quem chama), `members` ou `admins` (só admin); aceita `description` e `instructions` |
-| `read_skill` | não | a SKILL de um workflow: descrição, instruções, passos |
+| `read_skill` | não | a SKILL de um workflow: descrição, instruções, passos e schema da entrada |
 | `set_workflow_visibility` | sim (admin) | troca a visibilidade de um workflow do tenant; promover = tirar de `private` |
 | `run_workflow` | sim | executa o que o papel deixa rodar e espera até `wait_seconds` |
 | `run_status` | não | só para o card (invisível ao modelo) |
@@ -175,7 +181,7 @@ Tenant (`Authorization: Bearer <token do tenant ou ADMIN_TOKEN>`), base `/t/<slu
 | `emit_event` | sim (admin) | `emit` |
 | `my_queue`, `answer_task`, `pulse`, `request` | — | A construir (Fase 2b) |
 
-Erro de ferramenta: `isError: true` e texto JSON `{code, message, nextAction, detail}`. Códigos: `TENANT_REQUIRED`, `TENANT_NOT_FOUND`, `TENANT_FORBIDDEN`, `TENANT_INACTIVE`, `FORBIDDEN`, `INVITES_UNAVAILABLE`, `NOT_FOUND`, `INVALID`, `CONFLICT`, `INTERNAL`.
+Erro de ferramenta: `isError: true` e texto JSON `{code, message, nextAction, detail}`, com o mesmo vocabulário de códigos do HTTP (`src/shared/erros.ts`). A lista de códigos está no `/openapi.json` (`components.schemas.Problem`).
 
 ## 6. Comandos admin — Já construído
 

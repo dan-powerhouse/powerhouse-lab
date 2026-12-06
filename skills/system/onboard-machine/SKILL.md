@@ -13,13 +13,7 @@ Cadastra uma máquina e liga ao operador.
 
 ## Entradas
 
-| Campo | Uso |
-|---|---|
-| `name` | Nome (obrigatório) |
-| `owner_id` | Pessoa que opera |
-| `hostname` | Endereço na rede |
-| `location` | Local |
-| `slug` | Identificador curto, opcional |
+O schema `input` de [workflow.json](workflow.json) (JSON Schema): campos, quais são obrigatórios e o formato de cada um. A entrada é conferida antes de a execução começar.
 
 ## Como usar
 

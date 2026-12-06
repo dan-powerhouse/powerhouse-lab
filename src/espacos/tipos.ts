@@ -16,6 +16,9 @@ export const typeOf = (v: Visibility): WorkflowType => (v === "lab" ? "system" :
 export const TRIGGERS = ["manual", "schedule", "event"] as const;
 
 export type StepDefinition = { id: string; do: string; with?: unknown; if?: string; retries?: number };
+/** JSON Schema (draft 2020-12) da entrada de um workflow: confere a entrada e desenha o formulário. */
+export type InputSchema = Record<string, unknown>;
+export type Definition = { steps: StepDefinition[]; input?: InputSchema };
 
 export type WorkflowInput = {
   slug: string;
@@ -29,5 +32,5 @@ export type WorkflowInput = {
   trigger_type?: "manual" | "schedule" | "event";
   event_type?: string | null;
   schedule_every_seconds?: number | null;
-  definition: { steps: StepDefinition[] };
+  definition: Definition;
 };

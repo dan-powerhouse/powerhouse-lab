@@ -31,7 +31,7 @@ describe("MCP: porta de entrada", () => {
     expect((await mcp(await token(sub, { is_anonymous: true }), "tools/list")).status).toBe(401);
     const none = await mcp(await token(sub), "tools/list");
     expect(none.status).toBe(403);
-    expect(await none.json()).toEqual({ error: "NO_ACCESS", user_id: sub });
+    expect(await none.json()).toMatchObject({ code: "NO_ACCESS", status: 403, user_id: sub });
     const seen = await env.DB.prepare("SELECT * FROM identities WHERE user_id = ?").bind(sub).first<any>();
     expect(seen).toMatchObject({ email: `${sub.slice(0, 8)}@exemplo.pt`, name: "Pessoa Teste" });
 
@@ -48,7 +48,7 @@ describe("MCP: ferramentas", () => {
     await labAdmin(sub);
     const r = await rpcResult(await mcp(await token(sub), "tools/list"));
     expect(r.tools.map((t: any) => t.name)).toEqual([
-      "lab_overview", "search", "get_entity", "register", "update_entity", "relate", "save_workflow", "read_skill",
+      "lab_overview", "me", "search", "get_entity", "register", "update_entity", "relate", "save_workflow", "read_skill",
       "set_workflow_visibility", "run_workflow", "run_status", "invite", "emit_event",
     ]);
   });

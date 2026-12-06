@@ -25,6 +25,8 @@
     "@modelcontextprotocol/ext-apps": "^2.1.0",
     "@modelcontextprotocol/server": "^2.4.0",
     "agents": "0.35.0",
+    "chanfana": "^3.7.0",
+    "hono": "^4.13.23",
     "jose": "^6.2.18",
     "zod": "^4.6.7"
   }

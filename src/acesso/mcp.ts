@@ -7,11 +7,14 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { KINDS } from "../registro/tipos";
-import { type Env, type Tenant, cleanError, tenantStub } from "../shared/util";
+import { type ErrorCode, ERRORS } from "../shared/erros";
+import { type Env, type Tenant, errorParts, problemResponse, tenantStub } from "../shared/util";
 import { VIEW_HTML, VIEW_VERSION } from "../ui/view.gen";
-import { type Access, type Who, authenticate, reply } from "./auth";
+import { type Access, type Who, authenticate, ensurePresence } from "./auth";
+import { describeMe } from "./eu";
+import { Data, Id, InputSchema, Predicate, RegisterableKind, Steps } from "./esquemas";
 import { InviteError, requestInvite } from "./convites";
-import { type Role, isAdmin, runsWorkflow, seesRun, seesWorkflow } from "./papeis";
+import { type Role, isAdmin, runsWorkflow, seesRun, seesWorkflow, workflowSaveDenied } from "./papeis";
 
 // Tela única (MCP Apps): Claude e ChatGPT. A versão no endereço força o host a buscar a tela nova a cada mudança.
 const VIEW_URI = `ui://powerhouse-lab/card-${VIEW_VERSION}.html`;
@@ -26,35 +29,19 @@ const uiMeta = (ui: UiMeta) => ({
 /** approval_granted_<id> (forma guardada) → approval.granted.<id> (forma de quem lê). */
 const readableEvent = (k: string) => (k.startsWith("approval_granted_") ? `approval.granted.${k.slice(17)}` : k);
 
-// ---------------------------------------------------------------- vocabulário de erros
-
-const ERRORS: Record<string, { message: string; nextAction: string }> = {
-  TENANT_REQUIRED: { message: "Há mais de um tenant e nenhum foi indicado.", nextAction: "Chame lab_overview para ver os tenants e repita passando `tenant`." },
-  TENANT_NOT_FOUND: { message: "Tenant não encontrado.", nextAction: "Chame lab_overview e use um slug da lista." },
-  TENANT_FORBIDDEN: { message: "Você não tem acesso a esse tenant.", nextAction: "Pare. Um admin do tenant pode convidar você." },
-  TENANT_INACTIVE: { message: "O tenant não está ativo (provisionando ou suspenso).", nextAction: "Não tente de novo agora; avise o usuário." },
-  FORBIDDEN: { message: "Seu papel neste tenant não permite isso.", nextAction: "Pare e avise o usuário. Um admin do tenant pode fazer isso." },
-  NOT_FOUND: { message: "Registro não encontrado neste tenant.", nextAction: "Use search para achar o id certo. Não invente ids." },
-  INVALID: { message: "Os dados enviados não passaram na validação.", nextAction: "Leia a mensagem de detalhe, corrija e tente uma vez." },
-  CONFLICT: { message: "Conflito com o estado atual (ex.: workflow desligado).", nextAction: "Leia o estado atual antes de tentar de novo." },
-  INVITES_UNAVAILABLE: { message: "O mini-ID não aceitou o pedido de convite agora.", nextAction: "Não repita. Avise o usuário; ele pode convidar em id.danpowerhouse.com/admin." },
-  INTERNAL: { message: "O Lab não conseguiu concluir a operação.", nextAction: "Não repita escritas às cegas. Releia o registro afetado." },
-};
+// ---------------------------------------------------------------- erros (vocabulário em shared/erros.ts)
 
 function toolError(code: string, detail?: string) {
-  const c = ERRORS[code] ? code : "INTERNAL";
-  return { isError: true as const, content: [{ type: "text" as const, text: JSON.stringify({ code: c, ...ERRORS[c], detail }) }] };
+  const c = (code in ERRORS ? code : "INTERNAL") as ErrorCode;
+  const { status: _s, ...e } = ERRORS[c];
+  return { isError: true as const, content: [{ type: "text" as const, text: JSON.stringify({ code: c, ...e, detail }) }] };
 }
 
 function fromException(err: unknown) {
-  const msg = cleanError(err);
-  const status = /\[(\d{3})\]/.exec(err instanceof Error ? err.message : String(err))?.[1];
   if (err instanceof ToolFailure) return toolError(err.code, err.detail);
   if (err instanceof InviteError) return toolError(err.code, err.message);
-  if (status === "404") return toolError("NOT_FOUND", msg);
-  if (status === "400") return toolError("INVALID", msg);
-  if (status === "403") return toolError("FORBIDDEN", msg);
-  if (status === "409") return toolError("CONFLICT", msg);
+  const parts = errorParts(err);
+  if (parts && parts.code !== "INTERNAL") return toolError(parts.code, parts.detail);
   console.error("mcp tool error", err);
   return toolError("INTERNAL");
 }
@@ -74,9 +61,9 @@ const OVERWRITE = { readOnlyHint: false, destructiveHint: true, idempotentHint: 
 
 const tenantArg = z.string().trim().min(2).max(48).optional()
   .describe("Slug do tenant. Pode omitir se você só tem acesso a um tenant ativo.");
-const id = z.string().trim().min(3).max(80);
-const record = z.record(z.string(), z.json());
-const REGISTERABLE = ["person", "agent", "machine", "object", "app"] as const;
+// Formatos compartilhados com o HTTP e o /openapi.json (./esquemas.ts).
+const id = Id;
+const record = Data;
 
 // ---------------------------------------------------------------- servidor
 
@@ -104,25 +91,8 @@ function buildServer(env: Env, access: Access, who: Who) {
     if (!t) throw new ToolFailure("TENANT_NOT_FOUND", slug);
     if (!allowed(t.id)) throw new ToolFailure("TENANT_FORBIDDEN", t.slug);
     if (t.status !== "active") throw new ToolFailure("TENANT_INACTIVE", t.status);
-    await ensurePresence(t);
+    await ensurePresence(env, who, t);
     return t;
-  }
-
-  /** Quem chama existe como pessoa em cada tenant que usa, com o mesmo id do mini-ID. */
-  async function ensurePresence(t: Tenant) {
-    try {
-      const seen = await env.DB.prepare("SELECT email, name FROM memberships WHERE user_id = ? AND tenant_id = ?")
-        .bind(sub, t.id).first<{ email: string | null; name: string | null }>();
-      if (seen && seen.email === who.email && seen.name === who.name) return;
-      const r = await tenantStub(env, t.id).syncIdentityPerson({ id: sub, email: who.email, name: who.name, event: seen ? "updated" : "created" });
-      await env.DB.prepare(
-        `INSERT INTO memberships (user_id, tenant_id, entity_id, email, name) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (user_id, tenant_id) DO UPDATE SET entity_id = excluded.entity_id, email = excluded.email,
-           name = excluded.name, synced_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
-      ).bind(sub, t.id, r.entity.id, who.email, who.name).run();
-    } catch (err) {
-      console.error("presença da identidade no tenant falhou", t.slug, err);
-    }
   }
 
   type Stub = ReturnType<typeof tenantStub>;
@@ -254,6 +224,16 @@ function buildServer(env: Env, access: Access, who: Who) {
     return { you: { mini_id: sub, email: who.email, lab_admin: access.labAdmin, role: t ? roleIn(t) : null }, tenants, focus };
   });
 
+  // 1b. Quem sou e o que posso ------------------------------------------
+  tool("me", {
+    title: "Quem sou e o que posso fazer",
+    description:
+      "Seus tenants e seu papel em cada um; para um tenant (o indicado ou o único ativo): o que o papel permite, os tipos que você pode " +
+      "cadastrar e os workflows que pode ver e rodar, cada um com o JSON Schema da entrada. Use para saber o que oferecer antes de agir. " +
+      "É o mesmo resultado de GET /me na API HTTP.",
+    annotations: READ,
+  }, { tenant: tenantArg }, async ({ tenant }) => describeMe(env, { access, who }, tenant));
+
   // 2. Busca -------------------------------------------------------------
   tool("search", {
     title: "Buscar entidades",
@@ -295,16 +275,17 @@ function buildServer(env: Env, access: Access, who: Who) {
     ui: { invoking: "Cadastrando…", invoked: "Cadastrado" },
   }, {
     tenant: tenantArg,
-    kind: z.enum(REGISTERABLE),
+    kind: RegisterableKind,
     name: z.string().trim().min(1).max(200),
     slug: z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).optional(),
     owner_id: id.optional().describe("id da pessoa responsável"),
-    fields: z.record(z.string(), z.json()).optional(),
+    fields: z.record(z.string(), z.unknown()).optional(),
   }, async ({ tenant, kind, name, slug, owner_id, fields }) => {
     const t = await resolveTenant(tenant);
     requireAdmin(t);
     const stub = tenantStub(env, t.id);
-    const { run_id } = await stub.startRun(`onboard-${kind}`, { ...(fields ?? {}), name, slug, owner_id }, actor);
+    // owner_id não entra no cadastro de pessoa (onboard-person não tem responsável).
+    const { run_id } = await stub.startRun(`onboard-${kind}`, { ...(fields ?? {}), name, slug, ...(kind !== "person" && owner_id ? { owner_id } : {}) }, actor);
     const run = await settle(stub, run_id, 10);
     const made = Object.values((run.output ?? {}) as Record<string, any>)
       .find((v) => v && typeof v === "object" && v.kind === kind && typeof v.id === "string");
@@ -341,7 +322,7 @@ function buildServer(env: Env, access: Access, who: Who) {
   }, {
     tenant: tenantArg,
     from: id,
-    predicate: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+    predicate: Predicate,
     to: id,
     data: record.optional(),
   }, async ({ tenant, from, predicate, to, data }) => {
@@ -360,7 +341,8 @@ function buildServer(env: Env, access: Access, who: Who) {
       "`description` diz o que faz e quando usar; `instructions` (Markdown) explica para pessoas e agentes. " +
       "Workflows de sistema vêm do catálogo do Lab e não podem ser alterados aqui; editar uma capacidade cria a versão própria do tenant. " +
       "Cada passo: {id, do, with?, if?}. Ações: entity.upsert, entity.archive, relation.create, emit, workflow.run, snapshot, blob.put, http, sleep, wait_for_event. " +
-      "Variáveis: {{input.x}}, {{steps.<id>.campo}}, {{tenant.id}}, {{run.id}}. Gatilho: manual, schedule (schedule_every_seconds ≥ 60) ou event (event_type).",
+      "Variáveis: {{input.x}}, {{steps.<id>.campo}}, {{tenant.id}}, {{run.id}}. Gatilho: manual, schedule (schedule_every_seconds ≥ 60) ou event (event_type). " +
+      "`input` (opcional): JSON Schema (type: object) da entrada; o Lab confere a entrada antes de rodar e frontends desenham o formulário com ele.",
     annotations: WRITE,
   }, {
     tenant: tenantArg,
@@ -373,23 +355,17 @@ function buildServer(env: Env, access: Access, who: Who) {
     trigger_type: z.enum(["manual", "schedule", "event"]).default("manual"),
     event_type: z.string().max(100).optional(),
     schedule_every_seconds: z.number().int().min(60).optional(),
-    steps: z.array(z.object({
-      id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
-      do: z.string(),
-      with: z.json().optional(),
-      if: z.string().optional(),
-      retries: z.number().int().min(0).max(10).optional(),
-    }).strict()).min(1).max(50),
-  }, async ({ tenant, steps, ...w }) => {
+    steps: Steps,
+    input: InputSchema.optional(),
+  }, async ({ tenant, steps, input, ...w }) => {
     const t = await resolveTenant(tenant);
     const stub = tenantStub(env, t.id);
     if (!isAdmin(roleIn(t))) {
-      // Membro: só o próprio workflow privado.
       const existing = await stub.getWorkflow(w.slug).catch(() => null);
-      const mine = (x: { visibility: string; owner_id?: string | null }) => x.visibility === "private" && x.owner_id === sub;
-      if (w.visibility !== "private" || (w.owner_id && w.owner_id !== sub) || (existing && !mine(existing))) throw new ToolFailure("FORBIDDEN");
+      const denied = workflowSaveDenied(roleIn(t), sub, w, existing);
+      if (denied) throw new ToolFailure("FORBIDDEN", denied);
     }
-    const wf = await stub.upsertWorkflow({ ...w, owner_id: w.owner_id ?? sub, definition: { steps } } as any, { trusted: false }, actor);
+    const wf = await stub.upsertWorkflow({ ...w, owner_id: w.owner_id ?? sub, definition: { steps, ...(input ? { input } : {}) } } as any, { trusted: false }, actor);
     return {
       tenant: t.slug,
       workflow: { id: wf.id, slug: wf.slug, type: wf.type, visibility: wf.visibility, owner_id: wf.owner_id, trigger: wf.trigger_type, steps: steps.length, skill: wf.skill_key },
@@ -528,14 +504,14 @@ function buildServer(env: Env, access: Access, who: Who) {
 const MAX_BYTES = 1024 * 1024;
 
 export async function handleMcp(req: Request, env: Env): Promise<Response> {
-  if (req.method !== "POST") return reply({ error: "METHOD_NOT_ALLOWED" }, 405, { allow: "POST" });
+  if (req.method !== "POST") return problemResponse("METHOD_NOT_ALLOWED", "o /mcp só aceita POST", 405, { allow: "POST" });
   // Clientes MCP não mandam Origin; navegador de outro site manda. Bloqueia DNS rebinding / CSRF.
   const origin = req.headers.get("origin");
-  if (origin && origin !== new URL(env.MCP_RESOURCE_URL).origin) return reply({ error: "ORIGIN_NOT_ALLOWED" }, 403);
+  if (origin && origin !== new URL(env.MCP_RESOURCE_URL).origin) return problemResponse("ORIGIN_NOT_ALLOWED", origin);
   const auth = await authenticate(req, env);
   if (auth instanceof Response) return auth;
   const body = await req.arrayBuffer();
-  if (body.byteLength > MAX_BYTES) return reply({ error: "PAYLOAD_TOO_LARGE" }, 413);
+  if (body.byteLength > MAX_BYTES) return problemResponse("PAYLOAD_TOO_LARGE", "limite de 1 MB");
   const forwarded = new Request(req.url, { method: "POST", headers: req.headers, body });
   const handler = createMcpHandler(() => buildServer(env, auth.access, auth.who));
   try {

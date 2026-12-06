@@ -54,8 +54,9 @@ Nada secreto vai no repositório. O `AUTH_CLIENT_ID` é público.
 1. `GET https://lab.danpowerhouse.com/` responde `{"service":"Powerhouse Lab", ...}`.
 2. No Claude, o conector do Lab: `lab_overview`, `search`, `get_entity` funcionam.
 3. Painel → Workers & Pages → Workflows → `powerhouse-lab-automation`: execuções novas concluem.
-4. R2 → `powerhouse-lab-blobs` → `tenants/<id>/snapshots/`: o backup diário continua aparecendo.
-5. R2 → `powerhouse-lab-skills`: `system/` e `catalog/` iguais a `skills/` do repositório.
+4. `https://lab.danpowerhouse.com/health` responde `ok`, e `/.well-known/api-catalog` e `/openapi.json` abrem.
+5. R2 → `powerhouse-lab-blobs` → `tenants/<id>/snapshots/`: o backup diário continua aparecendo.
+6. R2 → `powerhouse-lab-skills`: `system/` e `catalog/` iguais a `skills/` do repositório.
 
 ## Voltar uma versão
 

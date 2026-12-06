@@ -32,16 +32,24 @@ describe("utilitários", () => {
     expect(splitSql("-- c\nCREATE TABLE a (x);\n\nCREATE TABLE b (y);\n")).toEqual(["CREATE TABLE a (x)", "CREATE TABLE b (y)"]);
   });
 
-  it("HttpError leva o status na mensagem; cleanError tira o prefixo", async () => {
+  it("HttpError leva status e código na mensagem; a resposta é Problem Details (RFC 9457)", async () => {
     const e = new HttpError(404, "não achei");
     expect(e.message).toBe("[404] não achei");
+    expect(new HttpError(404, "sem tenant", "TENANT_NOT_FOUND").message).toBe("[404:TENANT_NOT_FOUND] sem tenant");
     expect(cleanError(new Error("Erro remoto: [409] ocupado"))).toBe("ocupado");
+    expect(cleanError(new Error("Erro remoto: [404:TENANT_NOT_FOUND] x"))).toBe("x");
     const r = errorResponse(e);
     expect(r.status).toBe(404);
-    expect(await r.json()).toEqual({ error: "não achei" });
+    expect(r.headers.get("content-type")).toBe("application/problem+json; charset=utf-8");
+    expect(await r.json()).toEqual({
+      type: "https://lab.danpowerhouse.com/problems/not-found", title: "Registro não encontrado.", status: 404, code: "NOT_FOUND",
+      detail: "não achei", next_action: expect.any(String),
+    });
+    expect(((await errorResponse(new HttpError(423, "suspenso")).json()) as any).code).toBe("TENANT_INACTIVE");
     const r500 = errorResponse(new Error("boom"));
     expect(r500.status).toBe(500);
-    expect(await r500.json()).toEqual({ error: "erro interno", detail: "boom" });
+    expect(await r500.json()).toMatchObject({ code: "INTERNAL", status: 500 });
+    expect(JSON.stringify(await errorResponse(new Error("segredo")).json())).not.toContain("segredo");
   });
 
   it("vocabulários", () => {
