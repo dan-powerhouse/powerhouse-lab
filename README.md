@@ -4,7 +4,15 @@ Registry multitenant e motor de execução de processos na Cloudflare. Guarda **
 
 - Endereço: `https://lab.danpowerhouse.com` (MCP em `/mcp`)
 - Login: mini-ID (`https://id.danpowerhouse.com`, repo `dan-powerhouse/mini-iD`)
-- Frontend humano da fila: Queue (repo próprio, **a construir**), que consome a API do Lab
+
+O Lab tem duas frentes sobre o mesmo backend, com a mesma identidade do mini-ID e os mesmos papéis:
+
+| Frente | Para quem | O que faz |
+|---|---|---|
+| **MCP** (`/mcp`) | LLMs | A pessoa fala num chat de IA e o LLM traduz a intenção em ação no Lab. Agentes autônomos agem com a própria identidade e recebem tarefas da fila. As capacidades da empresa chegam como SKILLs |
+| **Queue** | pessoas | Fila em cartões, conversas e contatos no celular (repo próprio, só frontend). Usa a API `/q` do Lab (a construir) |
+
+As ferramentas da Queue no MCP e a API `/q` mostram a mesma fila, com as mesmas regras: o que a pessoa faz na Queue, o LLM faz pelo MCP.
 
 ## Peças
 

@@ -65,7 +65,7 @@ O motor da Queue. Contrato aprovado: [CONTRATOS.md §7](CONTRATOS.md#7-despachan
 
 ## Ferramentas da Queue no MCP do Lab
 
-Mesmo servidor `/mcp`, mesmo login e mesmo filtro por papel. Equivalência com a Queue v2:
+A frente do LLM: a pessoa num chat de IA e os agentes autônomos usam a fila por aqui. Mesmo servidor `/mcp`, mesmo login e mesmo filtro por papel. Equivalência com a Queue v2:
 
 - [ ] `my_queue`: minha fila (`queue.list_my_cards`)
 - [ ] `answer_task`: responder com qualquer ação, inclusive delegar, adiar e pedir esclarecimento (`queue.respond_to_card`, `queue.request_clarification`)
@@ -75,11 +75,18 @@ Mesmo servidor `/mcp`, mesmo login e mesmo filtro por papel. Equivalência com a
 - [ ] `accept_task`: assumir uma tarefa (`queue.accept_card`) **(proposta)**
 - [x] `get_entity` já cobre o perfil de entidade (`queue.get_entity_profile`)
 - [ ] Card de tarefa no Claude (MCP Apps), respondível dentro do card
+- [ ] Agente autônomo: identidade durável, permissão temporária
+  - [ ] Identidade: conta própria no mini-ID ligada à entidade `agent` do tenant, com o mesmo UUID (hoje toda conta vira `person`). O dono faz o primeiro login uma vez; o agente segue com refresh token (o OAuth 2.1 do mini-ID só tem código de autorização e refresh)
+  - [ ] Permissão de base: o papel do agente em `memberships`, que o Lab corta na hora (o mini-ID não tem revogação por admin)
+  - [ ] Permissão por tarefa: o trabalho de um cartão roda num Dynamic Worker com uma capacidade presa a agente + tenant + tarefa, que deixa de valer quando a tarefa fecha; rede bloqueada ou por gateway que injeta credenciais
+  - [ ] `/mcp` aceita uma lista de clientes OAuth (hoje só o do Claude); o hook de access token do mini-ID marca o token do agente
 - [ ] Testes e docs
 
 ## Fase 3 — API da Queue e membros
 
 O backend que o frontend da Queue chama. Tudo em `/q/...`; nada de servidor próprio na Queue.
+
+- [ ] Decidir os pedidos da Queue (`docs/PEDIDOS-AO-LAB.md` no repo da Queue): caminhos de `/q`, formatos e erros com código, antes de construir
 
 - [ ] Cliente OAuth "Queue" no mini-ID, com `audience` própria. Passkey, link mágico e sessões ficam no mini-ID
 - [ ] Na Queue, cada pessoa entra com o papel que tem em `memberships` (o mesmo do MCP)
@@ -120,7 +127,7 @@ Propostas. Nenhuma entra sem aprovação.
 
 | Produto | Uso no Lab | Fase |
 |---|---|---|
-| Dynamic Workers (Worker Loader) | passo `code`: código de cada tenant isolado, com segredos injetados sem o código vê-los | depois da Fase 2b |
+| Dynamic Workers (Worker Loader) | passo `code` e trabalho de agentes: código isolado, capacidade presa a agente + tenant + tarefa, segredos injetados sem o código vê-los | depois da Fase 2b |
 | Limite de concorrência por Workflow | proteger APIs externas chamadas por `http` | quando houver volume |
 | Workers OAuth Provider v1 (servidor de recurso) | substituir a verificação de token feita à mão no `/mcp` | Fase 3 |
 | K2 (fluxos de eventos duráveis) | log de eventos e comunicador | Fase 4 |
