@@ -7,5 +7,5 @@ export { VISIBILITIES } from "../src/espacos/tipos";
 export { COMMANDS } from "../src/acesso/admin";
 export { CATALOG } from "../src/espacos/catalogo.gen";
 export { catalog, catalogFromR2, ensureCatalog, syncCatalog } from "../src/espacos/catalogo";
-export { buildPackage, parsePackage, readPackage, skillPrefix, versionOf } from "../src/espacos/skills";
+export { buildPackage, parsePackage, versionOf } from "../src/espacos/skills";
 export { validateDefinition } from "../src/espacos/validacao";

@@ -45,7 +45,7 @@ Registry multitenant e motor de execução de processos na Cloudflare. Guarda **
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Deploy, recursos, segredos, rollback |
 | [docs/DESENVOLVIMENTO.md](docs/DESENVOLVIMENTO.md) | Rodar, testar, regras de código, tela dos cards |
 | [docs/OPERACAO.md](docs/OPERACAO.md) | Administrar pelo console do D1, acessos, backup, verificação |
-| [docs/PLANO.md](docs/PLANO.md) | Fases, o que está pronto e o que falta |
+| [docs/PLANO.md](docs/PLANO.md) | Lista de tarefas do Lab: o que está pronto e o que falta, incluindo o backend e as ferramentas MCP da Queue |
 
 ## Comandos
 

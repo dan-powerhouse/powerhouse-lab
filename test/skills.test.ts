@@ -1,11 +1,9 @@
 import { env } from "cloudflare:workers";
-import * as cfTest from "cloudflare:test";
 import { loadSkillCatalog, parseSkill, r2 } from "agents/skills";
 import { describe, expect, it } from "vitest";
 import { admin, newTenant, settled, uid } from "./helpers";
-import { CATALOG, buildPackage, catalog, catalogFromR2, parsePackage, skillPrefix, syncCatalog, validateDefinition } from "./src";
+import { CATALOG, buildPackage, catalog, catalogFromR2, parsePackage, syncCatalog, validateDefinition } from "./src";
 
-const inDO = (cfTest as any).runInDurableObject as (stub: unknown, fn: (instance: any, state: any) => Promise<void>) => Promise<void>;
 const err = (p: Promise<unknown>) => p.then(() => "ok", (e: Error) => e.message);
 const text = async (key: string) => (await env.SKILLS.get(key))?.text();
 const keys = async (prefix: string) => (await env.SKILLS.list({ prefix })).objects.map((o) => o.key).sort();
@@ -165,41 +163,6 @@ describe("fonte única", () => {
     expect((await stub.events(20, r.id)).map((e: any) => e.type)).toContain("workflow.visibility_changed");
     expect(await err(stub.setVisibility("onboard-person", "members"))).toContain("[403]");
     expect(await err(stub.setVisibility("backup-diario", "members"))).toContain("[409] esta capacidade aponta para o catálogo");
-  });
-
-  it("tenant antigo: a tabela é convertida e os workflows próprios viram SKILL uma vez", async () => {
-    const { id, stub } = await newTenant("sk");
-    const owner = await stub.upsertEntity({ kind: "person", name: "Dona" });
-    await inDO(stub, async (instance: any, state: any) => {
-      const sql = state.storage.sql;
-      const rows = sql.exec("SELECT w.entity_id, e.slug FROM workflows w JOIN entities e ON e.id = w.entity_id").toArray() as any[];
-      sql.exec("DROP TABLE workflows");
-      sql.exec(`CREATE TABLE workflows (entity_id TEXT PRIMARY KEY, scope TEXT NOT NULL, trigger_type TEXT NOT NULL DEFAULT 'manual',
-        event_type TEXT, schedule_every_seconds INTEGER, next_run_at INTEGER, definition TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1)`);
-      for (const r of rows) {
-        const scope = r.slug.startsWith("onboard") || r.slug === "offboard-entity" ? "system" : "capability";
-        sql.exec("INSERT INTO workflows (entity_id, scope, definition) VALUES (?, ?, '{\"steps\":[]}')", r.entity_id, scope);
-      }
-      const now = new Date().toISOString();
-      sql.exec(`INSERT INTO entities (id, kind, slug, name, status, owner_id, data, created_at, updated_at)
-                VALUES ('wf_velho', 'workflow', 'velho', 'Velho', 'active', ?, '{"scope":"personal","description":"Antigo"}', ?, ?)`, owner.id, now, now);
-      sql.exec(`INSERT INTO workflows (entity_id, scope, definition) VALUES ('wf_velho', 'personal', '{"steps":[{"id":"a","do":"emit","with":{"type":"velho.ok"}}]}')`);
-      instance.espacos.migrate();
-      const cols = sql.exec("PRAGMA table_info(workflows)").toArray().map((r: any) => r.name);
-      expect(cols).not.toContain("definition");
-      expect(cols).not.toContain("scope");
-    });
-    expect(await stub.getWorkflow("onboard-person")).toMatchObject({ skill_key: "system/onboard-person/", visibility: "lab" });
-    expect(await stub.getWorkflow("backup-diario")).toMatchObject({ skill_key: "catalog/backup-diario/", visibility: "admins" });
-    expect(await stub.getWorkflow("velho")).toMatchObject({ skill_key: `tenants/${id}/velho/`, visibility: "private", owner_id: owner.id });
-    const run = await stub.startRun("velho");
-    expect((await settled(stub, run.run_id)).output.a.type).toBe("velho.ok");
-    expect(await text(`tenants/${id}/velho/SKILL.md`)).toContain("description: Antigo");
-    await inDO(stub, async (_i: any, state: any) => {
-      expect(state.storage.sql.exec("SELECT count(*) AS n FROM workflows_legacy").one()).toEqual({ n: 0 });
-    });
-    expect((await stub.getEntity("wf_velho")).data.skill).toBe(`tenants/${id}/velho/`);
-    expect(skillPrefix.system("x")).toBe("system/x/");
   });
 
   it("tenant não cria nem altera workflow de sistema", async () => {

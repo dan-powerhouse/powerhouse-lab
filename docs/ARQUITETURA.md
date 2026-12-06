@@ -13,7 +13,7 @@ Claude / apps / Queue ──► Worker powerhouse-lab ──► TenantDO (1 por 
 mini-ID (Supabase Auth) ──► tokens verificados no Worker pelas chaves públicas
 ```
 
-O `TenantDO` de cada tenant é a fonte da verdade daquele tenant. O D1 guarda o que é global: tenants, capacidades concedidas, operadores, tokens, fila de comandos e uma projeção das entidades para busca. Os workflows, de todos os espaços, são SKILLs no R2 `powerhouse-lab-skills`.
+O `TenantDO` de cada tenant é a fonte da verdade daquele tenant. O D1 guarda o que é global: tenants, capacidades concedidas, operadores, tokens, fila de comandos e uma projeção das entidades para busca. Os workflows (de sistema, do tenant e de usuário) são SKILLs no R2 `powerhouse-lab-skills`.
 
 ## Separação de responsabilidades
 
@@ -86,6 +86,8 @@ O tipo vem da marca `lab-visibility` da SKILL:
 | `admins` | do tenant | admins do tenant |
 | `members` | do tenant | todos do tenant usam |
 | `private` | de usuário | o dono (`lab-owner`: pessoa ou agente); o admin do tenant vê o modelo, não as execuções |
+
+O filtro por papel (admin do Lab, admin e membro do tenant) é a próxima entrega ([PLANO.md](PLANO.md#fase-2a2--papéis-no-tenant-e-visibilidade-próximo-pr)). Hoje todo operador do MCP vê todos os workflows dos tenants a que tem acesso.
 
 - **Catálogo declarativo:** a primeira chamada de cada isolate deixa `system/` e `catalog/` iguais ao repositório (`src/espacos/catalogo.ts`). Em execução, o Lab lê o catálogo só do R2.
 - **Instalação no tenant:** a tabela `workflows` guarda só qual SKILL (`skill_key`), a versão vista, se está ligada e a próxima hora da agenda. Visibilidade, dono e gatilho são um índice derivado da SKILL, refeito a cada leitura. Sistema e capacidades apontam para o catálogo; o tenant só ganha uma SKILL própria quando edita uma capacidade (`lab-origin: catalog/<nome>@<versão>`). Conceder a capacidade de novo volta a apontar para o catálogo e apaga a versão própria.

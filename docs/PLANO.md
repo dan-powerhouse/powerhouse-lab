@@ -1,65 +1,123 @@
-# Plano
+# Plano e tarefas
 
-Cada fase termina com código em produção, testes e docs atualizadas. Fase nova só começa com aprovação.
+A lista única de tarefas do Powerhouse Lab. Inclui todo o backend de que o frontend da Queue precisa e as ferramentas da Queue no MCP. Essas ferramentas ficam no mesmo servidor `/mcp` do Lab.
 
-## Fase 1 — Lab organizado
+- Cada fase termina com código em produção, testes e docs atualizadas.
+- Fase nova só começa com aprovação.
+- **(proposta)** marca um item tirado da tela Queue v2 que ainda não está no contrato aprovado ([CONTRATOS.md](CONTRATOS.md)). Ele precisa de aprovação antes de virar contrato.
+- O Lab usa produtos nativos da Cloudflare: provisiona, configura e qualifica. Não reimplementa plataforma.
 
-| Item | Estado |
-|---|---|
-| Código separado por módulo, cada tabela com um dono, mesmo comportamento | Já construído |
-| Testes no runtime Workers (registro, espaços, motor, HTTP, MCP) | Já construído |
-| CI: typecheck, tela gerada, testes, audit, dry-run, gitleaks | Já construído |
-| Docs sem história: README, arquitetura, contratos, integração, deploy, desenvolvimento, operação, plano | Já construído |
-| Deploy e conferência em produção | Já construído |
-| Apagar o D1 órfão `registry-control` | Já construído |
+## Feito
 
-## Convite pelo Lab
+**Fase 1 — Lab organizado**
 
-| Item | Estado |
-|---|---|
-| mini-ID só por convite (cadastro fechado, convite e bloqueio em `/admin`) | Já construído (repo do mini-ID) |
-| Ferramenta `invite` no MCP: convite pelo mini-ID, pessoa no tenant, acesso de operador opcional | Já construído |
+- [x] Código separado por módulo, cada tabela com um dono
+- [x] Testes no runtime Workers
+- [x] CI: typecheck, tela e SKILLs geradas, testes, audit, dry-run, gitleaks
+- [x] Docs: README, arquitetura, contratos, integração, deploy, desenvolvimento, operação, plano
+- [x] Deploy automático pela `main` (Workers Builds), sem builds de preview
+- [x] D1 órfão `registry-control` apagado
 
-## Fase 2a — Workflows como SKILLs
+**Convite pelo Lab**
 
-| Item | Estado |
-|---|---|
-| Todo workflow é uma SKILL no padrão Agent Skills (`SKILL.md` + `workflow.json`), conferida pelo parser oficial do Agents SDK | Já construído |
-| Bucket R2 `powerhouse-lab-skills`: `system/`, `catalog/` e um lugar por tenant | Já construído |
-| Catálogo no repositório (`skills/`), sincronizado no R2; o catálogo saiu do D1 | Já construído |
-| Execução usa a versão atual da SKILL e registra a versão; SKILL quebrada não roda | Já construído |
-| Workflows antigos adotados como SKILL na primeira execução | Já construído |
-| Fonte única: o tenant aponta para sistema e catálogo sem copiar; tipo pela marca `lab-visibility`; workflow de usuário com dono pessoa ou agente | Já construído |
-| Promoção de workflow privado para o tenant (`setVisibility`) | Já construído |
-| Papéis no tenant (admin, membro) e filtro de visibilidade no MCP e no HTTP; promoção pelo MCP; convite escolhe o papel | A construir (próximo PR) |
-| MCP `read_skill`, `save_workflow` com instruções; `GET /workflows/<ref>/skill` | Já construído |
+- [x] mini-ID só por convite: cadastro fechado; convite e bloqueio em `/admin` (repo do mini-ID)
+- [x] Ferramenta `invite` no MCP: convite pelo mini-ID, pessoa no tenant, acesso de operador opcional
+
+**Fase 2a — Workflows como SKILLs**
+
+- [x] Todo workflow é uma SKILL no padrão Agent Skills (`SKILL.md` + `workflow.json`), conferida pelo parser oficial do Agents SDK
+- [x] Fonte única: cada SKILL existe uma vez no R2 `powerhouse-lab-skills` (`system/`, `catalog/`, `tenants/<tenant>/`) e é lida na fonte na hora de rodar
+- [x] Tipo pela marca `lab-visibility` (`lab`, `admins`, `members`, `private`); dono pessoa ou agente
+- [x] O tenant aponta para sistema e catálogo sem copiar; editar uma capacidade cria a versão própria do tenant
+- [x] Promoção de workflow privado para o tenant (`setVisibility`)
+- [x] Execução registra a versão da SKILL; SKILL quebrada não roda
+- [x] Catálogo fora do D1; produção migrada e limpa (tabelas `capabilities` e `system_workflows` apagadas)
+- [x] MCP `read_skill` e `save_workflow` com `visibility`; `GET /workflows/<ref>/skill`
+
+## Fase 2a·2 — Papéis no tenant e visibilidade (próximo PR)
+
+- [ ] Papéis no tenant: `admin` e `member`, guardados no D1 por pessoa do mini-ID. Hoje o operador do MCP vale para tudo; passa a ser admin do Lab
+- [ ] Filtro no MCP e no HTTP:
+  - sistema: só o admin do Lab vê;
+  - admin do tenant: vê `admins`, `members` e os modelos `private`, mas não as execuções privadas;
+  - membro: vê `members` e os próprios `private`
+- [ ] Execuções de workflow `private`: só o dono e o admin do Lab
+- [ ] Promover pelo MCP (admin do tenant), usando `setVisibility`
+- [ ] `invite` escolhe o papel no tenant
+- [ ] Testes e docs
 
 ## Fase 2b — Despachante e fila
 
-| Item | Estado |
-|---|---|
-| Passo `ask` no executor sobre o padrão nativo de aprovação (`waitForEvent`/`waitForApproval`) | A construir |
-| Módulo `despachante/`: tabela `tasks`, com as ações da tela da Queue: aprovar, recusar, escolher, assinar, preencher, delegar, adiar, pedir esclarecimento; prazo e `on_timeout` | A construir |
-| Cadeiras: `object` com `data.tipo = "cadeira"` + relação `ocupa`; cadeira vazia → donos do tenant | A construir |
-| Primeira resposta fecha a tarefa | A construir |
-| Módulo `fila/`: fila geral e fila pessoal (pessoa ou agente, incluindo cadeiras ocupadas) | A construir |
-| MCP: `my_queue`, `answer_task`, `pulse`, `request` (SKILL de sistema `pedido`); card de tarefa no Claude | A construir |
-| `aprovacao-de-cadastro` passa a usar `ask` | A construir |
+O motor da Queue. Contrato aprovado: [CONTRATOS.md §7](CONTRATOS.md#7-despachante-e-fila--a-construir-fase-2b).
+
+- [ ] Passo `ask` sobre o padrão nativo de espera (`waitForEvent` / `waitForApproval`)
+- [ ] Módulo `despachante/`, tabela `tasks`. Cada tarefa guarda:
+  - tipo, título, pergunta, ações e prioridade;
+  - prazo e contexto;
+  - origem (entidade, execução ou conversa);
+  - destinatário;
+  - estado, cadeia de delegação e versão
+- [ ] Ações: aprovar, recusar, escolher, assinar, preencher (texto ou formulário), delegar, adiar e pedir esclarecimento. Cada resposta é idempotente pela chave enviada
+- [ ] Transições de estado conferidas no servidor (nova, vista, em andamento, esperando, delegada, adiada, concluída, recusada, expirada, cancelada) **(proposta, da tela v2)**
+- [ ] Prazo com `on_timeout`: `fail`, `default` ou `escalate`
+- [ ] Cadeiras: `object` com `data.tipo = "cadeira"` e relação `ocupa`. Cadeira vazia manda a tarefa para os donos do tenant
+- [ ] Mais de um destinatário: a primeira resposta fecha a tarefa
+- [ ] Módulo `fila/`: fila geral; fila pessoal (pessoa ou agente, com as cadeiras que ocupa); visão de admin da fila, conforme o papel
+- [ ] Pedido sem workflow (pessoa ou agente pede algo a alguém): SKILL de sistema `pedido`
+- [ ] Eventos `task.*` no log encadeado
+- [ ] `aprovacao-de-cadastro` passa a usar `ask`
+- [ ] Fechar o vocabulário da tarefa com a tela v2 (tipos, ações, prioridades, estados) **(proposta)**
+
+## Ferramentas da Queue no MCP do Lab
+
+Mesmo servidor `/mcp`, mesmo login e mesmo filtro por papel. Equivalência com a Queue v2:
+
+- [ ] `my_queue`: minha fila (`queue.list_my_cards`)
+- [ ] `answer_task`: responder com qualquer ação, inclusive delegar, adiar e pedir esclarecimento (`queue.respond_to_card`, `queue.request_clarification`)
+- [ ] `request`: pedir algo a uma entidade ou cadeira (`queue.create_card`)
+- [ ] `pulse`: o que mudou desde a última olhada
+- [ ] `get_task`: uma tarefa com contexto e histórico (`queue.get_card`) **(proposta)**
+- [ ] `accept_task`: assumir uma tarefa (`queue.accept_card`) **(proposta)**
+- [x] `get_entity` já cobre o perfil de entidade (`queue.get_entity_profile`)
+- [ ] Card de tarefa no Claude (MCP Apps), respondível dentro do card
+- [ ] Testes e docs
 
 ## Fase 3 — API da Queue e membros
 
-| Item | Estado |
-|---|---|
-| API `/q/...` para o frontend | A construir |
-| Membro do tenant (usa a Queue sem ser operador do MCP) | A construir |
-| Cliente OAuth "Queue" no mini-ID | A construir |
+O backend que o frontend da Queue chama. Tudo em `/q/...`; nada de servidor próprio na Queue.
 
-## Fase 4 — Queue (frontend) e comunicador
+- [ ] Cliente OAuth "Queue" no mini-ID, com `audience` própria. Passkey, link mágico e sessões ficam no mini-ID
+- [ ] Membro do tenant: pessoa que usa a Queue sem ser operador do MCP
+- [ ] Quem sou: pessoa, tenants em que está e papel em cada um (troca de tenant)
+- [ ] Fila pessoal e, para admin, fila do tenant
+- [ ] Tarefa: ver (marca como vista), assumir, criar e responder
+- [ ] Contatos: entidades do tenant e perfil (pessoa, agente, máquina, app, workflow)
+- [ ] Cadastrar e mudar o ciclo de vida de uma entidade pelos workflows de sistema (`onboard-*`, `offboard-entity`)
+- [ ] Workflows visíveis pelo papel: executar e acompanhar a execução
+- [ ] Cancelar uma execução (encerra a instância do Workflows) **(proposta)**
+- [ ] Auditoria: log do tenant e verificação da cadeia
+- [ ] Configurações: mostrar a conexão MCP do Lab e as ferramentas disponíveis **(proposta)**
+- [ ] Tela ao vivo: `TenantDO` como `Agent` do Agents SDK, com WebSocket **(proposta)**
+- [ ] Aviso de tarefa nova fora da tela, por e-mail com Cloudflare Email Service **(proposta)**
+- [ ] CORS só para o domínio da Queue
+- [ ] Restaurar um tenant a partir de um snapshot **(proposta)**
+- [ ] Testes e docs
 
-| Item | Estado |
-|---|---|
-| Repo da Queue: só frontend, fila pessoal em cartões | A construir |
-| Comunicador: conversas entre pessoas, agentes, máquinas, workflows e apps | A construir |
+## Fase 4 — Comunicador e Queue
+
+**Backend (este repo)**
+
+- [ ] Módulo `comunicador/` com conversas: direta, grupo, com agente, terminal de workflow, com máquina e com app
+- [ ] Mensagens: texto, arquivo (R2 `powerhouse-lab-blobs`), comando, evento e sistema; editar; arquivar a conversa
+- [ ] Ligar agente, workflow, máquina ou app a uma conversa: a mensagem vira evento ou execução
+- [ ] API `/q/...` das conversas
+- [ ] Transformar texto livre em pedido ou tarefa (Workers AI / Clef) **(proposta)**
+- [ ] Fluxo de eventos durável com K2 **(proposta)**
+
+**Frontend (repo próprio da Queue)**
+
+- [ ] Criar o repo a partir da tela Queue v2 mobile, só com o frontend. Saem o servidor próprio da v2 (login, banco, executor, MCP) e o modo demo; tudo passa a chamar `/q/...`
+- [ ] Deploy na Cloudflare com domínio próprio
 
 ## Produtos Cloudflare candidatos
 
@@ -71,9 +129,10 @@ Propostas. Nenhuma entra sem aprovação.
 | Limite de concorrência por Workflow | proteger APIs externas chamadas por `http` | quando houver volume |
 | Workers OAuth Provider v1 (servidor de recurso) | substituir a verificação de token feita à mão no `/mcp` | Fase 3 |
 | K2 (fluxos de eventos duráveis) | log de eventos e comunicador | Fase 4 |
-| Artifacts (armazenamento estilo Git, beta aberto) | histórico de versões das SKILLs e personalização de capacidades por tenant | a decidir |
+| Artifacts (armazenamento estilo Git, beta aberto) | histórico de versões das SKILLs do tenant | a decidir |
 | Dynamic Workflows com SKILL que traz `scripts/` | workflow do tenant em código, carregado na hora, com os passos duráveis do Workflows | depois da Fase 2b |
 | `TenantDO` como `Agent` do Agents SDK | estado ao vivo na tela da Queue (WebSocket), agenda e ferramentas de skills prontas | Fase 3 |
 | Clef (modelos de decisão no Workers AI) | escolher destinatário e responder tarefas simples com confiança medida | depois da Fase 2b |
 | Code Mode | uma ferramenta de código no MCP; script bem-sucedido vira SKILL de usuário | a decidir |
 | Flagship (feature flags) | ligar recursos por tenant | a decidir |
+| Email Service | aviso de tarefa nova por e-mail | Fase 3 |

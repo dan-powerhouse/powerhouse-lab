@@ -120,7 +120,7 @@ Versão = os 16 primeiros caracteres do sha256 de `SKILL.md` + `workflow.json`. 
 
 - `type`: texto livre até 100 caracteres. Para `wait_for_event` o tipo é normalizado (`eventKey`: tudo que não é letra, número, `_` ou `-` vira `_`).
 - `payload.entity_id` (se houver) liga o evento à entidade no log.
-- Eventos que o Lab emite: `<kind>.created`, `<kind>.updated`, `<kind>.archived`, `<kind>.onboarded`, `relation.created`, `relation.deleted`, `blob.stored`, `workflow.disabled`, `run.started`, `run.done`, `run.error`, `entity.offboarded`, `tenant.initialized`, `tenant.snapshot`, `tenant.provisioned`, `person.identity_created`, `person.identity_updated`, `person.identity_linked`, `person.invited`, `approval.requested`.
+- Eventos que o Lab emite: `<kind>.created`, `<kind>.updated`, `<kind>.archived`, `<kind>.onboarded`, `relation.created`, `relation.deleted`, `blob.stored`, `workflow.disabled`, `run.started`, `run.done`, `run.error`, `entity.offboarded`, `tenant.initialized`, `tenant.snapshot`, `tenant.provisioned`, `person.identity_created`, `person.identity_updated`, `person.identity_linked`, `person.invited`, `approval.requested`, `workflow.installed`, `workflow.visibility_changed`.
 
 ## 4. API HTTP — Já construído
 
@@ -212,3 +212,5 @@ Por `POST /admin/commands` ou por uma linha em `admin_commands` (o cron roda em 
 | `/q/...` | API HTTP da Queue: fila pessoal, responder, detalhes de tarefa e de entidade |
 | Login | Cliente OAuth "Queue" no mini-ID, com `audience` própria |
 | Membro | Pessoa do tenant que usa a Queue sem ser operador do MCP |
+
+O que a tela da Queue precisa, item por item: [PLANO.md](PLANO.md#fase-3--api-da-queue-e-membros).

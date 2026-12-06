@@ -17,8 +17,8 @@ import { type Skill, formatSkill, parseSkill } from "agents/skills";
 import { HttpError, sha256 } from "../shared/util";
 import { type StepDefinition, TRIGGERS, VISIBILITIES, type Visibility, type WorkflowType, typeOf } from "./tipos";
 
-export const SKILL_FILE = "SKILL.md";
-export const WORKFLOW_FILE = "workflow.json";
+const SKILL_FILE = "SKILL.md";
+const WORKFLOW_FILE = "workflow.json";
 
 export type Definition = { steps: StepDefinition[] };
 

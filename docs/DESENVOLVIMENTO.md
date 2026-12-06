@@ -23,7 +23,7 @@ Node 22. Tudo roda local: os testes e o `wrangler dev` simulam D1, R2, Durable O
 ```
 src/
   index.ts            entrada: só roteamento
-  acesso/             mcp.ts, auth.ts, admin.ts, http.ts
+  acesso/             mcp.ts, auth.ts, admin.ts, http.ts, convites.ts
   registro/           registro.ts, tipos.ts, schema.sql
   espacos/            espacos.ts, skills.ts, catalogo.ts, validacao.ts, tipos.ts, schema.sql
                       catalogo.gen.ts (gerado: o catálogo que entra no Worker)
@@ -31,7 +31,7 @@ src/
   tenant/             tenant-do.ts, core.ts, schema.sql
   shared/             util.ts
   ui/view.gen.ts      gerado (não editar)
-skills/               catálogo do Lab: system/ e catalog/, uma pasta por SKILL
+skills/               catálogo do Lab: system/ e catalog/, uma pasta por SKILL; build.mjs gera o catálogo
 ui/                   código da tela dos cards
 migrations/           schema do D1 (aplicado pelo Worker)
 test/                 testes
@@ -54,10 +54,10 @@ docs/                 esta documentação
 | Arquivo | Cobre |
 |---|---|
 | `test/unit.test.ts` | variáveis dos passos, utilitários, vocabulários, registro de passos, superfície RPC |
-| `test/registro.test.ts` | registro, identidades do mini-ID, log, snapshot, espaços, motor (passos, espera, eventos, falha) |
+| `test/registro.test.ts` | registro, identidades do mini-ID, log, snapshot, workflows, motor (passos, espera, eventos, falha) |
 | `test/http.test.ts` | rotas, tokens, provisionamento completo, comandos admin, cron |
 | `test/mcp.test.ts` | metadados, autenticação, operadores, todas as ferramentas |
-| `test/skills.test.ts` | padrão Agent Skills, catálogo no R2 lido pelo Agents SDK, fonte única, marcas, versão por execução, SKILL quebrada, capacidades (referência e versão própria), promoção, migração de tenant antigo |
+| `test/skills.test.ts` | padrão Agent Skills, catálogo no R2 lido pelo Agents SDK, fonte única, marcas, versão por execução, SKILL quebrada, capacidades (referência e versão própria), promoção |
 
 `test/src.ts` é o único lugar onde os testes importam código interno. `test/helpers.ts` cria tenants, assina tokens de teste e fala MCP 2026-07-28.
 

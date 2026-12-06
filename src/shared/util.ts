@@ -12,7 +12,7 @@ import type { TenantDO } from "../tenant/tenant-do";
 export interface Env {
   DB: D1Database;
   BLOBS: R2Bucket;
-  /** SKILLs: system/, catalog/, tenants/<tenant>/, users/<tenant>/<dono>/ (src/espacos/skills.ts). */
+  /** SKILLs: system/, catalog/ e tenants/<tenant>/ (src/espacos/skills.ts). */
   SKILLS: R2Bucket;
   TENANT: DurableObjectNamespace<TenantDO>;
   PROVISION: Workflow;

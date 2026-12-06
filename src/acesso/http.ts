@@ -5,7 +5,7 @@
 import { type Env, HttpError, type Tenant, json, sha256, tenantStub } from "../shared/util";
 
 const bearer = (req: Request) => req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || null;
-export const isAdmin = (req: Request, env: Env) => !!env.ADMIN_TOKEN && sha256(bearer(req) ?? "") === sha256(env.ADMIN_TOKEN);
+const isAdmin = (req: Request, env: Env) => !!env.ADMIN_TOKEN && sha256(bearer(req) ?? "") === sha256(env.ADMIN_TOKEN);
 
 /** /admin: exige o secret ADMIN_TOKEN. */
 export function requireAdmin(req: Request, env: Env) {
