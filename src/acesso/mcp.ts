@@ -143,8 +143,9 @@ function buildServer(env: Env, operator: Operator, who: Who) {
       instructions:
         "Powerhouse Lab é um Registry multitenant de Pessoas, Agentes, Máquinas, Objetos, Apps e Workflows. " +
         "Comece por lab_overview. Use search antes de criar algo (evite duplicatas) e nunca invente ids. " +
-        "Cadastros novos passam pelos workflows de sistema (register). Workflows têm 4 escopos: system e capability " +
-        "(vêm do catálogo, só leitura aqui), operation (funcionamento do tenant) e personal (dono = uma pessoa).",
+        "Cadastros novos passam pelos workflows de sistema (register). Todo workflow é uma SKILL (padrão Agent Skills): use read_skill " +
+        "para ler as instruções. Escopos: system e capability (vêm do catálogo, só leitura aqui), operation (funcionamento do tenant) " +
+        "e personal (dono = uma pessoa ou um agente).",
     },
   );
 
@@ -218,7 +219,7 @@ function buildServer(env: Env, operator: Operator, who: Who) {
       const [workflows, runs] = await Promise.all([stub.listWorkflows(), stub.listRuns(15)]);
       focus = {
         tenant: t.slug,
-        workflows: workflows.map((w: any) => ({ slug: w.slug, name: w.name, scope: w.scope, trigger: w.trigger_type, enabled: !!w.enabled })),
+        workflows: workflows.map((w: any) => ({ slug: w.slug, name: w.name, description: w.description, scope: w.scope, trigger: w.trigger_type, enabled: !!w.enabled })),
         recent_runs: runs.map((r: any) => ({ id: r.id, workflow: r.workflow_slug, status: r.status, trigger: r.trigger, started_at: r.started_at })),
         waiting: runs.filter((r: any) => r.status === "waiting").map((r: any) => r.id),
       };
@@ -323,8 +324,9 @@ function buildServer(env: Env, operator: Operator, who: Who) {
   tool("save_workflow", {
     title: "Salvar workflow",
     description:
-      "Cria ou atualiza um workflow de funcionamento (scope=operation) ou pessoal (scope=personal, owner_id = id de uma pessoa). " +
-      "Workflows de sistema e capacidades vêm do catálogo e não podem ser criados aqui. " +
+      "Cria ou atualiza um workflow, guardado como SKILL (padrão Agent Skills): de funcionamento do tenant (scope=operation) " +
+      "ou de usuário (scope=personal, owner_id = id de uma pessoa ou de um agente). `description` diz o que faz e quando usar; " +
+      "`instructions` (Markdown) explica para pessoas e agentes. Workflows de sistema e capacidades vêm do catálogo e não podem ser criados aqui. " +
       "Cada passo: {id, do, with?, if?}. Ações: entity.upsert, entity.archive, relation.create, emit, workflow.run, snapshot, blob.put, http, sleep, wait_for_event. " +
       "Variáveis: {{input.x}}, {{steps.<id>.campo}}, {{tenant.id}}, {{run.id}}. Gatilho: manual, schedule (schedule_every_seconds ≥ 60) ou event (event_type).",
     annotations: WRITE,
@@ -334,6 +336,7 @@ function buildServer(env: Env, operator: Operator, who: Who) {
     name: z.string().trim().min(1).max(200),
     scope: z.enum(["operation", "personal"]),
     description: z.string().max(1000).optional(),
+    instructions: z.string().max(20000).optional(),
     owner_id: id.optional(),
     trigger_type: z.enum(["manual", "schedule", "event"]).default("manual"),
     event_type: z.string().max(100).optional(),
@@ -349,7 +352,20 @@ function buildServer(env: Env, operator: Operator, who: Who) {
     requireWrite();
     const t = await resolveTenant(tenant);
     const wf = await tenantStub(env, t.id).upsertWorkflow({ ...w, definition: { steps } } as any, { trusted: false }, actor);
-    return { tenant: t.slug, workflow: { id: wf.id, slug: wf.slug, scope: wf.scope, trigger: wf.trigger_type, steps: wf.definition.steps.length } };
+    return { tenant: t.slug, workflow: { id: wf.id, slug: wf.slug, scope: wf.scope, trigger: wf.trigger_type, steps: wf.definition.steps.length, skill: wf.skill_key } };
+  });
+
+  // 7b. SKILL -------------------------------------------------------------
+  tool("read_skill", {
+    title: "Ler a SKILL de um workflow",
+    description:
+      "Mostra a SKILL de um workflow (padrão Agent Skills): descrição, instruções em Markdown, escopo, gatilho e os passos. " +
+      "Leia antes de rodar um workflow que você não conhece ou antes de alterar um.",
+    annotations: READ,
+  }, { tenant: tenantArg, workflow: z.string().trim().min(1).max(80) }, async ({ tenant, workflow }) => {
+    const t = await resolveTenant(tenant);
+    const { skill_md: _md, ...sk } = await tenantStub(env, t.id).readSkill(workflow);
+    return { tenant: t.slug, ...sk };
   });
 
   // 8. Execução ----------------------------------------------------------

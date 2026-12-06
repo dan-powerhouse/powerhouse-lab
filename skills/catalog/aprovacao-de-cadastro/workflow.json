@@ -1,0 +1,41 @@
+{
+  "steps": [
+    {
+      "id": "pendente",
+      "do": "entity.upsert",
+      "with": {
+        "id": "{{input.entity_id}}",
+        "status": "pending"
+      }
+    },
+    {
+      "id": "pedir",
+      "do": "emit",
+      "with": {
+        "type": "approval.requested",
+        "payload": {
+          "entity_id": "{{input.entity_id}}"
+        }
+      }
+    },
+    {
+      "id": "aprovacao",
+      "do": "wait_for_event",
+      "with": {
+        "type": "approval.granted.{{input.entity_id}}",
+        "timeout": "7 days"
+      }
+    },
+    {
+      "id": "ativar",
+      "do": "entity.upsert",
+      "with": {
+        "id": "{{input.entity_id}}",
+        "status": "active",
+        "data": {
+          "approved_by": "{{steps.aprovacao.by}}"
+        }
+      }
+    }
+  ]
+}

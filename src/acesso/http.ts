@@ -87,6 +87,11 @@ export async function tenantRoutes(req: Request, env: Env, t: Tenant, p: string[
       if (!b && m === "GET") return json(await s.listWorkflows(q.scope));
       if (!b && m === "POST") return json(await s.upsertWorkflow(await body(), { trusted: false }, "api"), 201);
       if (b && !c && m === "GET") return json(await s.getWorkflow(b));
+      if (b && c === "skill" && m === "GET") {
+        const sk = await s.readSkill(b);
+        if (q.format === "json") return json(sk);
+        return new Response(sk.skill_md, { headers: { "content-type": "text/markdown; charset=utf-8", "x-skill-version": sk.version } });
+      }
       if (b && c === "run" && m === "POST") return json(await s.startRun(b, await body().catch(() => ({})), "api"), 202);
       if (b && !c && m === "DELETE") return json(await s.disableWorkflow(b, "api"));
       break;

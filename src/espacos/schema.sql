@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS workflows (
   next_run_at            INTEGER,
   definition             TEXT NOT NULL CHECK (json_valid(definition)),
   enabled                INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+  -- Onde a SKILL está no R2 (SKILLS) e a versão instalada (hash dos arquivos).
+  skill_key              TEXT,
+  skill_version          TEXT,
   CHECK (trigger_type <> 'event' OR event_type IS NOT NULL),
   CHECK (trigger_type <> 'schedule' OR schedule_every_seconds IS NOT NULL)
 );

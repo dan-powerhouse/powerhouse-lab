@@ -30,14 +30,18 @@ INSERT INTO admin_commands (command, args) VALUES ('suspend_tenant',  '{"tenant"
 INSERT INTO admin_commands (command, args) VALUES ('resume_tenant',   '{"tenant":"acme"}');
 ```
 
-## Catálogo (para todos os tenants)
+## Workflows (SKILLs)
 
-| Tabela | O que é |
-|---|---|
-| `system_workflows` | instalados em todo tenant novo (onboarding de cada tipo, offboarding) |
-| `capabilities` | `is_default = 1` entra em todo tenant novo; as outras com `grant_capability` |
+Todo workflow é uma SKILL no R2 `powerhouse-lab-skills` (formato em [CONTRATOS.md §2](CONTRATOS.md#2-workflows-passos-e-skill--já-construído)).
 
-Mesmo formato das sementes no fim de `migrations/0001_control_plane.sql`. Um tenant não consegue sobrescrever sistema nem capacidade.
+| O quê | Onde mudar | Vale quando |
+|---|---|---|
+| Workflow de sistema (todo tenant) | `skills/system/<nome>/` no repositório | depois do merge e do deploy |
+| Capacidade do catálogo | `skills/catalog/<nome>/` no repositório; `lab-default: "true"` entra em todo tenant novo | depois do deploy; tenants que já têm a capacidade recebem a versão nova com `grant_capability` de novo |
+| Workflow de um tenant | MCP `save_workflow`, `POST /t/<slug>/workflows`, comando `upsert_workflow`, ou editando os arquivos em R2 → `powerhouse-lab-skills` → `tenants/<tenant>/<nome>/` | na próxima execução |
+| Workflow de usuário | `save_workflow` com `scope: personal` e `owner_id`, ou em R2 → `users/<tenant>/<dono>/<nome>/` | na próxima execução |
+
+Depois de mudar `skills/` no repositório, rode `npm run build:skills` e faça commit junto. `system/` e `catalog/` no R2 ficam sempre iguais ao repositório: o que for posto ali à mão é apagado. Uma SKILL de tenant editada à mão e quebrada não roda: a execução responde o erro e nada é criado. Para ver a SKILL de um workflow: MCP `read_skill` ou `GET /t/<slug>/workflows/<nome>/skill`.
 
 ## Acessos
 

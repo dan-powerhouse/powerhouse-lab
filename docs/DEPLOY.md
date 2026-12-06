@@ -17,12 +17,12 @@
 | Worker | `powerhouse-lab` | deploy |
 | Domínio | `lab.danpowerhouse.com` (custom domain) | deploy (a zona `danpowerhouse.com` está na mesma conta) |
 | D1 | `powerhouse-lab-control` | já existe; id em `wrangler.jsonc` |
-| R2 | `powerhouse-lab-blobs` | já existe |
+| R2 | `powerhouse-lab-blobs` (arquivos, snapshots) e `powerhouse-lab-skills` (SKILLs) | já existem |
 | Durable Object | `TenantDO` (SQLite, migração `v1`) | deploy |
 | Workflows | `powerhouse-lab-provision-tenant`, `powerhouse-lab-automation` | deploy |
 | Cron | `* * * * *` | deploy |
 
-As tabelas do D1 e de cada `TenantDO` são criadas pelo próprio Worker (`CREATE ... IF NOT EXISTS`) na primeira chamada.
+As tabelas do D1 e de cada `TenantDO` são criadas pelo próprio Worker (`CREATE ... IF NOT EXISTS`) na primeira chamada. Na mesma hora, `system/` e `catalog/` do bucket de SKILLs ficam iguais a `skills/` do repositório.
 
 ## Segredos
 

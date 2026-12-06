@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {
+      "id": "copia",
+      "do": "snapshot"
+    }
+  ]
+}

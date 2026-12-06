@@ -12,6 +12,8 @@ import type { TenantDO } from "../tenant/tenant-do";
 export interface Env {
   DB: D1Database;
   BLOBS: R2Bucket;
+  /** SKILLs: system/, catalog/, tenants/<tenant>/, users/<tenant>/<dono>/ (src/espacos/skills.ts). */
+  SKILLS: R2Bucket;
   TENANT: DurableObjectNamespace<TenantDO>;
   PROVISION: Workflow;
   AUTOMATION: Workflow;
@@ -33,16 +35,6 @@ export interface Env {
 }
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,47}$/;
-
-export type CatalogRow = {
-  slug: string;
-  name: string;
-  description: string | null;
-  trigger_type: "manual" | "schedule" | "event";
-  event_type: string | null;
-  schedule_every_seconds: number | null;
-  definition: string;
-};
 
 export type Tenant = { id: string; slug: string; name: string; status: string };
 

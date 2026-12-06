@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { vi } from "vitest";
-import { ensureControlPlane, tenantStub } from "./src";
+import { catalogEntries, ensureCatalog, ensureControlPlane, tenantStub } from "./src";
 
 export const BASE = "https://lab.danpowerhouse.com";
 export const ADMIN = { authorization: "Bearer test-admin-token" };
@@ -29,10 +29,9 @@ export async function newTenant(prefix = "t") {
   await env.DB.prepare("INSERT INTO tenants (id, slug, name, status) VALUES (?, ?, ?, 'active')").bind(id, slug, `Tenant ${slug}`).run();
   const stub = tenantStub(env, id);
   await stub.init({ tenantId: id, slug, name: `Tenant ${slug}` });
-  const sys = await env.DB.prepare("SELECT * FROM system_workflows").all<any>();
-  for (const r of sys.results) await stub.installFromCatalog(r, "system");
-  const caps = await env.DB.prepare("SELECT * FROM capabilities WHERE is_default = 1").all<any>();
-  for (const r of caps.results) await stub.installFromCatalog(r, "capability");
+  await ensureCatalog(env);
+  for (const p of catalogEntries("system")) await stub.installSkill(`system/${p.skill.name}`);
+  for (const p of catalogEntries("catalog").filter((c) => c.meta.isDefault)) await stub.installSkill(`catalog/${p.skill.name}`);
   return { id, slug, stub };
 }
 

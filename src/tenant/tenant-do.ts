@@ -5,7 +5,7 @@
 // em cada módulo, e cada módulo é dono das suas tabelas:
 //   tenant/   meta, events (log encadeado)      → core.ts
 //   registro/ entities, relations              → registro.ts
-//   espacos/  workflows                         → espacos.ts
+//   espacos/  workflows (SKILLs no R2)          → espacos.ts, skills.ts
 //   executor/ runs, waits + gatilhos e agenda  → execucoes.ts, gatilhos.ts
 // =====================================================================
 import { DurableObject } from "cloudflare:workers";
@@ -17,7 +17,7 @@ import { ESPACOS_SCHEMA, Espacos } from "../espacos/espacos";
 import type { WorkflowInput } from "../espacos/tipos";
 import { EXECUTOR_SCHEMA, Execucoes } from "../executor/execucoes";
 import { Gatilhos } from "../executor/gatilhos";
-import { type CatalogRow, type Env, HttpError, now, splitSql } from "../shared/util";
+import { type Env, HttpError, now, splitSql } from "../shared/util";
 
 export type { EntityInput } from "../registro/tipos";
 export type { WorkflowInput } from "../espacos/tipos";
@@ -41,6 +41,7 @@ export class TenantDO extends DurableObject<Env> {
       emit: (type, payload, actor) => this.gatilhos.emit(type, payload, actor),
     });
     this.espacos = new Espacos(core, this.registro, { rearm: () => this.gatilhos.rearm() });
+    this.espacos.migrate();
     this.execucoes = new Execucoes(core, this.espacos);
     this.gatilhos = new Gatilhos(core, this.execucoes);
   }
@@ -95,7 +96,8 @@ export class TenantDO extends DurableObject<Env> {
   getWorkflow(ref: string) { return this.espacos.getWorkflow(ref); }
   listWorkflows(scope?: string) { return this.espacos.listWorkflows(scope); }
   upsertWorkflow(w: WorkflowInput, opts: { trusted?: boolean } = {}, actor = "api") { return this.espacos.upsertWorkflow(w, opts, actor); }
-  installFromCatalog(row: CatalogRow, scope: "system" | "capability") { return this.espacos.installFromCatalog(row, scope); }
+  installSkill(source: string, actor = "system") { return this.espacos.installSkill(source, actor); }
+  readSkill(ref: string) { return this.espacos.readSkill(ref); }
   disableWorkflow(ref: string, actor = "api") { return this.espacos.disableWorkflow(ref, actor); }
 
   // ------------------------------------------------------------ executor

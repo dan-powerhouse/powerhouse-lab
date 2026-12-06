@@ -1,0 +1,37 @@
+{
+  "steps": [
+    {
+      "id": "objeto",
+      "do": "entity.upsert",
+      "with": {
+        "kind": "object",
+        "slug": "{{input.slug}}",
+        "name": "{{input.name}}",
+        "owner_id": "{{input.owner_id}}",
+        "data": {
+          "description": "{{input.description}}"
+        }
+      }
+    },
+    {
+      "id": "dono",
+      "if": "{{input.owner_id}}",
+      "do": "relation.create",
+      "with": {
+        "from": "{{steps.objeto.id}}",
+        "predicate": "pertence_a",
+        "to": "{{input.owner_id}}"
+      }
+    },
+    {
+      "id": "avisar",
+      "do": "emit",
+      "with": {
+        "type": "object.onboarded",
+        "payload": {
+          "entity_id": "{{steps.objeto.id}}"
+        }
+      }
+    }
+  ]
+}

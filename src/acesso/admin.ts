@@ -4,9 +4,10 @@
 // console do D1: uma linha 'pending' em admin_commands é executada pelo cron.
 // =====================================================================
 import {
-  type CatalogRow, type Env, HttpError, SLUG_RE, type Tenant,
+  type Env, HttpError, SLUG_RE, type Tenant,
   cleanError, json, newToken, sha256, tenantStub,
 } from "../shared/util";
+import { catalogSkill } from "../espacos/catalogo";
 
 export const COMMANDS = [
   "provision_tenant", "suspend_tenant", "resume_tenant", "grant_capability", "revoke_capability",
@@ -46,14 +47,14 @@ export async function runCommand(env: Env, command: string, a: Record<string, an
       return { tenant: t.slug, status };
     }
     case "grant_capability": {
-      const cap = await env.DB.prepare("SELECT * FROM capabilities WHERE slug = ?").bind(a.capability).first<CatalogRow>();
+      const cap = catalogSkill("catalog", String(a.capability ?? ""));
       if (!cap) throw new HttpError(404, `capacidade não existe no catálogo: ${a.capability}`);
       await env.DB.prepare(
         `INSERT INTO tenant_capabilities (tenant_id, capability_slug) VALUES (?, ?)
          ON CONFLICT (tenant_id, capability_slug) DO UPDATE SET revoked_at = NULL`,
-      ).bind(t.id, cap.slug).run();
-      const wf = await stub.installFromCatalog(cap, "capability");
-      return { tenant: t.slug, capability: cap.slug, workflow_id: wf.id };
+      ).bind(t.id, cap.skill.name).run();
+      const wf = await stub.installSkill(`catalog/${cap.skill.name}`, "admin");
+      return { tenant: t.slug, capability: cap.skill.name, workflow_id: wf.id };
     }
     case "revoke_capability": {
       await env.DB.prepare(

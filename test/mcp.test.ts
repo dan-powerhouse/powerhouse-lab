@@ -43,7 +43,7 @@ describe("MCP: ferramentas", () => {
     await operator(sub);
     const r = await rpcResult(await mcp(await token(sub), "tools/list"));
     expect(r.tools.map((t: any) => t.name)).toEqual([
-      "lab_overview", "search", "get_entity", "register", "update_entity", "relate", "save_workflow", "run_workflow", "run_status", "invite", "emit_event",
+      "lab_overview", "search", "get_entity", "register", "update_entity", "relate", "save_workflow", "read_skill", "run_workflow", "run_status", "invite", "emit_event",
     ]);
   });
 
@@ -90,6 +90,11 @@ describe("MCP: ferramentas", () => {
       steps: [{ id: "espera", do: "wait_for_event", with: { type: "ok.{{run.id}}", timeout: "1 hour" } }],
     });
     expect(saved.data.workflow).toMatchObject({ slug: "minha-rotina", scope: "personal", trigger: "manual", steps: 1 });
+    expect(saved.data.workflow.skill).toBe(`users/${tid}/${sub}/minha-rotina/`);
+    const sk = await tool(tk, "read_skill", { workflow: "minha-rotina" });
+    expect(sk.data).toMatchObject({ name: "minha-rotina", scope: "personal", steps: [{ id: "espera", do: "wait_for_event" }] });
+    const sys2 = await tool(tk, "read_skill", { workflow: "onboard-person" });
+    expect(sys2.data.instructions).toContain("## Entradas");
 
     const run = await tool(tk, "run_workflow", { workflow: "minha-rotina", wait_seconds: 3 });
     expect(run.data.status).toBe("waiting");

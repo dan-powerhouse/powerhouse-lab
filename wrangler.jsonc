@@ -22,7 +22,7 @@
   },
 
   // Os .sql entram no bundle como texto (o Worker aplica o schema sozinho).
-  "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
+  "rules": [{ "type": "Text", "globs": ["**/*.sql", "**/*.md"], "fallthrough": true }],
 
   // D1 = plano de controle (criado pelo conector, schema já aplicado).
   "d1_databases": [
@@ -35,7 +35,12 @@
   ],
 
   // R2 = arquivos das entidades, snapshots e saídas de workflows.
-  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "powerhouse-lab-blobs" }],
+  // BLOBS: arquivos das entidades, snapshots e saídas. SKILLS: todos os workflows como SKILLs
+  // (padrão Agent Skills), lidos pelo motor, pelo MCP e pelos agentes (src/espacos/skills.ts).
+  "r2_buckets": [
+    { "binding": "BLOBS", "bucket_name": "powerhouse-lab-blobs" },
+    { "binding": "SKILLS", "bucket_name": "powerhouse-lab-skills" }
+  ],
 
   // Durable Object com SQLite = um banco isolado por tenant.
   "durable_objects": {

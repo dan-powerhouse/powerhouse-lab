@@ -17,6 +17,8 @@ export class Execucoes {
   async startRun(ref: string, input: Record<string, unknown> = {}, trigger = "api") {
     const w = this.espacos.workflowRow(ref);
     if (!w.enabled || w.status !== "active") throw new HttpError(409, `workflow ${w.slug ?? w.id} está desligado`);
+    // A execução leva os passos da versão atual da SKILL: editar a SKILL depois não muda uma execução em andamento.
+    const { definition, skill } = await this.espacos.resolveForRun(w);
     const runId = newId("run");
     this.c.sql.exec(
       "INSERT INTO runs (id, workflow_id, trigger, status, input, started_at) VALUES (?, ?, ?, 'running', ?, ?)",
@@ -25,14 +27,14 @@ export class Execucoes {
     try {
       await this.c.env.AUTOMATION.create({
         id: runId,
-        params: { tenantId: this.c.tenantId, workflowId: w.id, runId, input: input ?? {} },
+        params: { tenantId: this.c.tenantId, workflowId: w.id, runId, input: input ?? {}, definition, skill },
       });
     } catch (err) {
       this.c.sql.exec("UPDATE runs SET status = 'error', output = ?, finished_at = ? WHERE id = ?",
         JSON.stringify({ error: String(err) }), now(), runId);
       throw err;
     }
-    this.c.log("run.started", w.id, { run_id: runId, trigger }, trigger);
+    this.c.log("run.started", w.id, { run_id: runId, trigger, skill: skill.key, skill_version: skill.version }, trigger);
     return { run_id: runId, workflow: w.slug ?? w.id };
   }
 

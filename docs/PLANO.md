@@ -20,17 +20,28 @@ Cada fase termina com código em produção, testes e docs atualizadas. Fase nov
 | mini-ID só por convite (cadastro fechado, convite e bloqueio em `/admin`) | Já construído (repo do mini-ID) |
 | Ferramenta `invite` no MCP: convite pelo mini-ID, pessoa no tenant, acesso de operador opcional | Já construído |
 
-## Fase 2 — Despachante e fila
+## Fase 2a — Workflows como SKILLs
 
 | Item | Estado |
 |---|---|
-| Passo `ask` no executor: cria tarefa e espera resposta com `waitForEvent` | A construir |
-| Módulo `despachante/`: tabela `tasks`, tipos approve/choose/sign/text/form/work, prazo e `on_timeout` | A construir |
+| Todo workflow é uma SKILL no padrão Agent Skills (`SKILL.md` + `workflow.json`), conferida pelo parser oficial do Agents SDK | Já construído |
+| Bucket R2 `powerhouse-lab-skills` com os espaços sistema, catálogo, tenant e usuário | Já construído |
+| Catálogo no repositório (`skills/`), sincronizado no R2; o catálogo saiu do D1 | Já construído |
+| Execução usa a versão atual da SKILL e registra a versão; SKILL quebrada não roda | Já construído |
+| Workflows antigos adotados como SKILL na primeira execução | Já construído |
+| Espaço de usuário com dono pessoa ou agente | Já construído |
+| MCP `read_skill`, `save_workflow` com instruções; `GET /workflows/<ref>/skill` | Já construído |
+
+## Fase 2b — Despachante e fila
+
+| Item | Estado |
+|---|---|
+| Passo `ask` no executor sobre o padrão nativo de aprovação (`waitForEvent`/`waitForApproval`) | A construir |
+| Módulo `despachante/`: tabela `tasks`, com as ações da tela da Queue: aprovar, recusar, escolher, assinar, preencher, delegar, adiar, pedir esclarecimento; prazo e `on_timeout` | A construir |
 | Cadeiras: `object` com `data.tipo = "cadeira"` + relação `ocupa`; cadeira vazia → donos do tenant | A construir |
 | Primeira resposta fecha a tarefa | A construir |
 | Módulo `fila/`: fila geral e fila pessoal (pessoa ou agente, incluindo cadeiras ocupadas) | A construir |
-| Espaço de workflows de entidade (dono = agente ou pessoa) | A construir |
-| MCP: `my_queue`, `answer_task`, `pulse`, `request`; card de tarefa no Claude | A construir |
+| MCP: `my_queue`, `answer_task`, `pulse`, `request` (SKILL de sistema `pedido`); card de tarefa no Claude | A construir |
 | `aprovacao-de-cadastro` passa a usar `ask` | A construir |
 
 ## Fase 3 — API da Queue e membros
@@ -54,9 +65,13 @@ Propostas. Nenhuma entra sem aprovação.
 
 | Produto | Uso no Lab | Fase |
 |---|---|---|
-| Dynamic Workers (Worker Loader) + Dynamic Workflows | passo `code`: código de cada tenant isolado, com segredos injetados sem o código vê-los | depois da Fase 2 |
+| Dynamic Workers (Worker Loader) | passo `code`: código de cada tenant isolado, com segredos injetados sem o código vê-los | depois da Fase 2b |
 | Limite de concorrência por Workflow | proteger APIs externas chamadas por `http` | quando houver volume |
 | Workers OAuth Provider v1 (servidor de recurso) | substituir a verificação de token feita à mão no `/mcp` | Fase 3 |
 | K2 (fluxos de eventos duráveis) | log de eventos e comunicador | Fase 4 |
-| Artifacts (armazenamento estilo Git) | versionar definições de workflow e capacidades | a decidir |
+| Artifacts (armazenamento estilo Git, beta aberto) | histórico de versões das SKILLs e personalização de capacidades por tenant | a decidir |
+| Dynamic Workflows com SKILL que traz `scripts/` | workflow do tenant em código, carregado na hora, com os passos duráveis do Workflows | depois da Fase 2b |
+| `TenantDO` como `Agent` do Agents SDK | estado ao vivo na tela da Queue (WebSocket), agenda e ferramentas de skills prontas | Fase 3 |
+| Clef (modelos de decisão no Workers AI) | escolher destinatário e responder tarefas simples com confiança medida | depois da Fase 2b |
+| Code Mode | uma ferramenta de código no MCP; script bem-sucedido vira SKILL de usuário | a decidir |
 | Flagship (feature flags) | ligar recursos por tenant | a decidir |

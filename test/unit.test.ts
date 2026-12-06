@@ -69,7 +69,7 @@ describe("contratos internos", () => {
     const methods = Object.getOwnPropertyNames(TenantDO.prototype).filter((m) => m !== "constructor").sort();
     expect(methods).toEqual([
       "alarm", "archiveEntity", "disableWorkflow", "emit", "events", "finishRun", "getEntity", "getRun", "getWorkflow",
-      "init", "installFromCatalog", "listEntities", "listRuns", "listWorkflows", "registerWait", "relate", "setBlob",
+      "init", "installSkill", "listEntities", "listRuns", "listWorkflows", "readSkill", "registerWait", "relate", "setBlob",
       "snapshot", "startRun", "syncIdentityPerson", "unrelate", "upsertEntity", "upsertWorkflow", "verifyLog", "waitsOf",
     ]);
   });
