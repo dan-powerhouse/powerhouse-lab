@@ -38,7 +38,7 @@ async function route(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   const p = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
 
-  // MCP (login pelo mini-ID; autoridade na tabela operators)
+  // MCP (login pelo mini-ID; papéis em lab_admins e memberships)
   if (url.pathname === "/mcp") return handleMcp(req, env);
   if (url.pathname.startsWith("/.well-known/oauth-protected-resource") && req.method === "GET") {
     return protectedResourceMetadata(env);

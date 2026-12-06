@@ -13,7 +13,7 @@ Claude / apps / Queue ──► Worker powerhouse-lab ──► TenantDO (1 por 
 mini-ID (Supabase Auth) ──► tokens verificados no Worker pelas chaves públicas
 ```
 
-O `TenantDO` de cada tenant é a fonte da verdade daquele tenant. O D1 guarda o que é global: tenants, capacidades concedidas, operadores, tokens, fila de comandos e uma projeção das entidades para busca. Os workflows (de sistema, do tenant e de usuário) são SKILLs no R2 `powerhouse-lab-skills`.
+O `TenantDO` de cada tenant é a fonte da verdade daquele tenant. O D1 guarda o que é global: tenants, capacidades concedidas, admins do Lab, papéis nos tenants, tokens, fila de comandos e uma projeção das entidades para busca. Os workflows (de sistema, do tenant e de usuário) são SKILLs no R2 `powerhouse-lab-skills`.
 
 ## Separação de responsabilidades
 
@@ -44,8 +44,8 @@ Regra: cada tabela tem um único módulo dono. Só o dono escreve nela. Outro m�
 |---|---|---|
 | `shared/` (plano de controle) | `tenants`, `directory`, `tenant_capabilities`, `v_tenant_overview` | `migrations/0001_control_plane.sql` |
 | `acesso/` | `api_tokens`, `admin_commands` | `migrations/0001_control_plane.sql` |
-| `acesso/` | `operators` | `migrations/0002_operators.sql` |
-| `acesso/` | `identities`, `identity_tenants`, `v_identities` | `migrations/0003_identities.sql` |
+| `acesso/` | `lab_admins` | `migrations/0002_lab_admins.sql` |
+| `acesso/` | `identities`, `memberships`, `v_identities` | `migrations/0003_identities.sql` |
 
 O `TenantDO` (`src/tenant/tenant-do.ts`) só cria os módulos, liga as dependências entre eles e expõe os métodos RPC. A lógica fica nos módulos.
 
@@ -87,7 +87,7 @@ O tipo vem da marca `lab-visibility` da SKILL:
 | `members` | do tenant | todos do tenant usam |
 | `private` | de usuário | o dono (`lab-owner`: pessoa ou agente); o admin do tenant vê o modelo, não as execuções |
 
-O filtro por papel (admin do Lab, admin e membro do tenant) é a próxima entrega ([PLANO.md](PLANO.md#fase-2a2--papéis-no-tenant-e-visibilidade-próximo-pr)). Hoje todo operador do MCP vê todos os workflows dos tenants a que tem acesso.
+O que cada papel vê e faz: [Identidade e autoridade](#identidade-e-autoridade).
 
 - **Catálogo declarativo:** a primeira chamada de cada isolate deixa `system/` e `catalog/` iguais ao repositório (`src/espacos/catalogo.ts`). Em execução, o Lab lê o catálogo só do R2.
 - **Instalação no tenant:** a tabela `workflows` guarda só qual SKILL (`skill_key`), a versão vista, se está ligada e a próxima hora da agenda. Visibilidade, dono e gatilho são um índice derivado da SKILL, refeito a cada leitura. Sistema e capacidades apontam para o catálogo; o tenant só ganha uma SKILL própria quando edita uma capacidade (`lab-origin: catalog/<nome>@<versão>`). Conceder a capacidade de novo volta a apontar para o catálogo e apaga a versão própria.
@@ -119,6 +119,13 @@ Toda escrita gera uma linha em `events` com `hash = sha256(prev|at|actor|type|en
 ## Identidade e autoridade
 
 - **Identidade:** token do mini-ID, verificado no Worker com as chaves públicas (JWKS). Só passa token com `aud` = endereço do `/mcp` e `client_id` do cliente do Lab.
-- **Autoridade:** tabela `operators` no D1 (`owner`, `editor`, `viewer`, lista de tenants).
-- **Presença:** no primeiro uso de um tenant, a pessoa é criada nele com o mesmo id do mini-ID.
-- **Membro do tenant sem ser operador:** A construir (Fase 3).
+- **Autoridade:** `lab_admins` (admin do Lab: tudo, em todos os tenants) e `memberships` (papel `admin` ou `member` em cada tenant), no D1. As regras ficam em `src/acesso/papeis.ts`.
+- **Presença:** no primeiro uso de um tenant, a pessoa é criada nele com o mesmo id do mini-ID e ganha uma linha em `memberships` (sem papel, se ninguém deu).
+
+| Papel | Workflows que vê | Execuções que vê | Escreve |
+|---|---|---|---|
+| Admin do Lab | todos, inclusive sistema | todas | tudo |
+| Admin do tenant | `admins`, `members` e modelos `private` | todas, menos as de workflows `private` de outros | registro, eventos, workflows, visibilidade, convites; roda os de sistema pelo `register` e pelo `run_workflow` |
+| Membro | `members` e os próprios `private` | as que ele iniciou | só os próprios workflows `private`; roda os que vê |
+
+Workflow `private` só é rodado pelo dono. O token de app (`/t/<slug>`) vale como admin do tenant.

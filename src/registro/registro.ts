@@ -97,7 +97,7 @@ export class Registro {
 
   /**
    * Sincronização mini-ID → Lab. A pessoa usa o MESMO id do usuário no mini-ID
-   * (UUID do Supabase), para identidade, operador e pessoa coincidirem.
+   * (UUID do Supabase), para identidade, papel e pessoa coincidirem.
    */
   async syncIdentityPerson(p: IdentityEvent) {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.id)) throw new HttpError(400, "id do mini-ID inválido");

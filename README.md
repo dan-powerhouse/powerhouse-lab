@@ -12,7 +12,7 @@ Registry multitenant e motor de execução de processos na Cloudflare. Guarda **
 |---|---|---|
 | Worker `powerhouse-lab` | Workers (domínio `lab.danpowerhouse.com`) | Já construído |
 | `TenantDO`: um banco por tenant | Durable Object com SQLite | Já construído |
-| `powerhouse-lab-control`: tenants, diretório, capacidades concedidas, operadores | D1 | Já construído |
+| `powerhouse-lab-control`: tenants, diretório, capacidades concedidas, admins do Lab, papéis nos tenants | D1 | Já construído |
 | `powerhouse-lab-blobs`: arquivos, snapshots, saídas | R2 | Já construído |
 | `powerhouse-lab-skills`: todos os workflows como SKILLs (padrão Agent Skills) | R2 | Já construído |
 | `powerhouse-lab-automation`: motor de workflows | Workflows | Já construído |
@@ -24,7 +24,7 @@ Registry multitenant e motor de execução de processos na Cloudflare. Guarda **
 | Pasta | Responsabilidade | Tabelas que possui | Estado |
 |---|---|---|---|
 | `src/index.ts` | Entrada do Worker: só roteamento | — | Já construído |
-| `src/acesso/` | MCP, autenticação mini-ID, admin, API HTTP | D1: `operators`, `identities`, `identity_tenants`, `api_tokens`, `admin_commands` | Já construído |
+| `src/acesso/` | MCP, autenticação mini-ID, papéis, admin, API HTTP | D1: `lab_admins`, `identities`, `memberships`, `api_tokens`, `admin_commands` | Já construído |
 | `src/registro/` | Entidades e relações | `entities`, `relations` | Já construído |
 | `src/espacos/` | Workflows como SKILLs, cada uma num lugar só (sistema, catálogo, tenant), com marcas de visibilidade | `workflows` (instalação); R2 `powerhouse-lab-skills` | Já construído |
 | `src/executor/` | Motor, tipos de passo, execuções, gatilhos e agenda | `runs`, `waits` | Já construído |

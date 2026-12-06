@@ -44,19 +44,25 @@ Depois de mudar `skills/` no repositório, rode `npm run build:skills` e faça c
 
 ## Acessos
 
-O jeito normal de dar acesso é convidar pelo Claude: peça ao conector do Lab para convidar `pessoa@exemplo.pt` no tenant `X` com papel `editor` (ferramenta `invite`, só para `owner`). A pessoa recebe o e-mail do mini-ID, aceita, cria a passkey e entra já com o papel, limitado àquele tenant. Quem já é operador não tem o acesso alterado por um convite.
+O jeito normal de dar acesso é convidar pelo Claude: peça ao conector do Lab para convidar `pessoa@exemplo.pt` no tenant `X` com papel `member` ou `admin` (ferramenta `invite`, para admins do tenant e do Lab). A pessoa recebe o e-mail do mini-ID, aceita, cria a passkey e entra já com o papel naquele tenant. Quem já tem papel no tenant continua com o que tem. O que cada papel faz: [ARQUITETURA.md](ARQUITETURA.md#identidade-e-autoridade).
 
 Pelo console do D1:
 
 ```sql
--- quem já entrou pelo mini-ID, papel e onde está
+-- quem já entrou pelo mini-ID, se é admin do Lab e o papel em cada tenant
 SELECT * FROM v_identities;
 
--- dar acesso ao MCP (role: owner | editor | viewer; tenants: * ou slugs separados por vírgula)
-INSERT INTO operators (supabase_user_id, label, role, tenants) VALUES ('<uuid do mini-ID>', 'Nome', 'editor', '*');
+-- mudar o papel de alguém num tenant (admin | member); a pessoa precisa já estar no tenant
+UPDATE memberships SET role = 'admin', revoked_at = NULL
+ WHERE user_id = '<uuid do mini-ID>' AND tenant_id = (SELECT id FROM tenants WHERE slug = 'acme');
 
--- tirar acesso
-UPDATE operators SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE supabase_user_id = '<uuid>';
+-- tirar o acesso a um tenant
+UPDATE memberships SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+ WHERE user_id = '<uuid>' AND tenant_id = (SELECT id FROM tenants WHERE slug = 'acme');
+
+-- admin do Lab (tudo, em todos os tenants): dar e tirar
+INSERT INTO lab_admins (user_id, label) VALUES ('<uuid do mini-ID>', 'Nome');
+UPDATE lab_admins SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id = '<uuid>';
 
 -- token de app para um tenant: copie do result e depois apague o result
 INSERT INTO admin_commands (command, args) VALUES ('issue_token', '{"tenant":"acme","label":"meu-app"}');
@@ -91,7 +97,7 @@ A capacidade padrão `backup-diario` roda `snapshot` a cada 24 h em cada tenant 
 |---|---|---|
 | Comando parado em `pending` | cron não rodou | Worker → Triggers: cron `* * * * *` ativo; Observability para erro |
 | Comando com `status = error` | `result.error` diz o motivo | corrigir os `args` e inserir de novo |
-| MCP responde `NOT_AN_OPERATOR` | pessoa sem linha em `operators` | inserir em `operators` |
+| MCP responde `NO_ACCESS` | pessoa sem papel em nenhum tenant | convidar com `invite` ou dar o papel em `memberships` |
 | MCP responde 401 | token de outro app ou expirado | reconectar o conector no Claude |
 | Execução em `waiting` | esperando um evento | `waitsOf` no card ou `emit_event` com o tipo esperado |
 | `/t/...` responde 423 | tenant suspenso ou provisionando | `resume_tenant` ou ver o workflow de provisionamento |
