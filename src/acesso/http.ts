@@ -84,7 +84,7 @@ export async function tenantRoutes(req: Request, env: Env, t: Tenant, p: string[
       break;
 
     case "workflows":
-      if (!b && m === "GET") return json(await s.listWorkflows(q.scope));
+      if (!b && m === "GET") return json(await s.listWorkflows({ visibility: q.visibility, owner: q.owner }));
       if (!b && m === "POST") return json(await s.upsertWorkflow(await body(), { trusted: false }, "api"), 201);
       if (b && !c && m === "GET") return json(await s.getWorkflow(b));
       if (b && c === "skill" && m === "GET") {

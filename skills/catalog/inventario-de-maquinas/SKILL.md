@@ -3,7 +3,7 @@ name: inventario-de-maquinas
 description: "Cria a ficha de inventário de cada máquina nova e liga à máquina com descreve. Roda sozinho quando chega machine.onboarded."
 metadata:
   lab-title: "Inventário de máquinas"
-  lab-scope: "capability"
+  lab-visibility: "admins"
   lab-trigger: "event"
   lab-event-type: "machine.onboarded"
   lab-default: "false"

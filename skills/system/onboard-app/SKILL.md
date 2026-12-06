@@ -3,7 +3,7 @@ name: onboard-app
 description: "Cadastra um app, liga ao mantenedor com mantido_por e avisa com app.onboarded. Use para registrar um sistema ou site usado pelo tenant."
 metadata:
   lab-title: "Onboarding de app"
-  lab-scope: "system"
+  lab-visibility: "lab"
   lab-trigger: "manual"
 ---
 

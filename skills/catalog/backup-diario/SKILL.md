@@ -3,7 +3,7 @@ name: backup-diario
 description: "Grava uma cópia completa do tenant no R2 uma vez por dia. Roda sozinho pela agenda."
 metadata:
   lab-title: "Backup diário"
-  lab-scope: "capability"
+  lab-visibility: "admins"
   lab-trigger: "schedule"
   lab-schedule-seconds: "86400"
   lab-default: "true"

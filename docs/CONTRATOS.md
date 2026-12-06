@@ -18,11 +18,12 @@ Chamado pelo próprio Worker com `tenantStub(env, tenantId)`. Nomes e assinatura
 | `setBlob(entityId, key, meta, actor)` | registro | entidade com `data.blob` |
 | `relate(from, predicate, to, data, actor)` | registro | relação (única por from+predicate+to; repetir atualiza `data`) |
 | `unrelate(id, actor)` | registro | relação removida |
-| `getWorkflow(ref)` | espacos | workflow por id ou slug, com `definition`, `skill_key` e `skill_version` |
-| `listWorkflows(scope?)` | espacos | lista |
-| `upsertWorkflow(w, {trusted}, actor)` | espacos | grava a SKILL no espaço do tenant (`operation`) ou do usuário (`personal`) e instala; `capability` só com `trusted`; `system` nunca |
-| `installSkill(source, actor)` | espacos | instala `system/<nome>` (referência) ou `catalog/<nome>` (cópia no tenant) |
-| `readSkill(ref)` | espacos | SKILL do workflow: descrição, instruções, escopo, gatilho, passos, `skill_md`, versão |
+| `getWorkflow(ref)` | espacos | instalação por id ou slug: `type`, `visibility`, `owner_id`, `skill_key`, `skill_version`, gatilho (sem passos: estão na SKILL) |
+| `listWorkflows({visibility, owner})` | espacos | lista, com filtro opcional |
+| `upsertWorkflow(w, opts, actor)` | espacos | grava a SKILL em `tenants/<tenant>/<nome>/` e instala; `visibility` `admins`, `members` ou `private` (padrão `private` com `owner_id`, senão `admins`); sistema nunca; editar capacidade cria a versão própria |
+| `installSkill(source, actor)` | espacos | aponta para `system/<nome>` ou `catalog/<nome>`, sem copiar; apaga a versão própria se houver |
+| `setVisibility(ref, visibility, actor)` | espacos | troca a marca da SKILL do tenant (promoção: `private` → `members`/`admins`) |
+| `readSkill(ref)` | espacos | SKILL do workflow, lida na fonte: tipo, visibilidade, dono, origem, gatilho, instruções, passos, `skill_md`, versão |
 | `disableWorkflow(ref, actor)` | espacos | `{workflow, enabled:false}` |
 | `startRun(ref, input, trigger)` | executor | `{run_id, workflow}`; usa a versão atual da SKILL; 409 se desligado ou sem SKILL; 400 se a SKILL estiver quebrada |
 | `registerWait(runId, eventType)` | executor | `true` (usado pelo motor) |
@@ -68,12 +69,12 @@ Variáveis: `{{input.x}}`, `{{steps.<id>.campo}}`, `{{tenant.id}}`, `{{run.id}}`
 | `ask` | tarefa para uma entidade ou cadeira; ver §7 | A construir (Fase 2b) |
 | `code` | código do tenant em Dynamic Worker | Proposta, precisa aprovação |
 
-| Escopo | Espaço no R2 | Quem cria | Dono |
-|---|---|---|---|
-| `system` | `system/<nome>/` | repositório (`skills/system/`) | — |
-| `capability` | `tenants/<tenant>/<nome>/` (cópia de `catalog/<nome>/`) | repositório (`skills/catalog/`), concedida por `grant_capability` | — |
-| `operation` | `tenants/<tenant>/<nome>/` | tenant (MCP, HTTP, admin) | opcional |
-| `personal` | `users/<tenant>/<dono>/<nome>/` | tenant | obrigatório: uma pessoa ou um agente |
+| Tipo | `lab-visibility` | Lugar no R2 | Quem cria | Dono |
+|---|---|---|---|---|
+| sistema | `lab` | `system/<nome>/` | repositório (`skills/system/`) | — |
+| do tenant (capacidade) | `admins` | `catalog/<nome>/`, referenciado; `tenants/<tenant>/<nome>/` só se o tenant editar | repositório (`skills/catalog/`), concedida por `grant_capability` | — |
+| do tenant | `admins` ou `members` | `tenants/<tenant>/<nome>/` | tenant (MCP, HTTP, admin) | opcional |
+| de usuário | `private` | `tenants/<tenant>/<nome>/` | tenant | obrigatório: uma pessoa ou um agente |
 
 ### Pacote SKILL — Já construído
 
@@ -91,7 +92,7 @@ name: backup-diario
 description: Grava uma cópia completa do tenant no R2 uma vez por dia. Roda sozinho pela agenda.
 metadata:
   lab-title: Backup diário
-  lab-scope: capability
+  lab-visibility: admins
   lab-trigger: schedule
   lab-schedule-seconds: "86400"
 ---
@@ -105,13 +106,13 @@ metadata:
 | `name` | igual ao nome da pasta e ao `slug` do workflow; minúsculas, números e hífen |
 | `description` | o que faz e quando usar; é o que o catálogo mostra a modelos e agentes |
 | `metadata.lab-title` | nome exibido |
-| `metadata.lab-scope` | `system`, `capability`, `operation` ou `personal` |
+| `metadata.lab-visibility` | `lab` (só sistema), `admins`, `members` ou `private` |
 | `metadata.lab-trigger` | `manual`, `schedule` ou `event` |
 | `metadata.lab-schedule-seconds` | com `schedule`: intervalo, ≥ 60 (texto) |
 | `metadata.lab-event-type` | com `event`: tipo do evento |
-| `metadata.lab-owner` | com `personal`: id da pessoa ou do agente dono |
+| `metadata.lab-owner` | id da pessoa ou do agente dono; obrigatório com `private` |
 | `metadata.lab-default` | só no catálogo: `"true"` entra em todo tenant novo |
-| `metadata.lab-origin` | cópia de capacidade: `catalog/<nome>@<versão>` |
+| `metadata.lab-origin` | versão própria de uma capacidade: `catalog/<nome>@<versão>`; promovido: `promoted:<dono>` |
 
 Versão = os 16 primeiros caracteres do sha256 de `SKILL.md` + `workflow.json`. Qualquer aviso do parser oficial (`parseSkill` de `agents/skills`) recusa a SKILL.
 
@@ -143,7 +144,7 @@ Tenant (`Authorization: Bearer <token do tenant ou ADMIN_TOKEN>`), base `/t/<slu
 | `PUT` · `GET /entities/<id>/blob` | gravar · ler arquivo |
 | `POST /relations` · `DELETE /relations/<id>` | ligar · desligar |
 | `POST /onboard/<kind>` | roda `onboard-<kind>` (202) |
-| `GET` · `POST /workflows?scope=` | listar · salvar |
+| `GET /workflows?visibility=&owner=` · `POST /workflows` | listar · salvar |
 | `GET` · `DELETE /workflows/<ref>` | ver · desligar |
 | `GET /workflows/<ref>/skill` | o `SKILL.md` (Markdown; `?format=json` traz instruções e passos) |
 | `POST /workflows/<ref>/run` | executar (202) |
@@ -165,7 +166,7 @@ Tenant (`Authorization: Bearer <token do tenant ou ADMIN_TOKEN>`), base `/t/<slu
 | `register` | sim | roda `onboard-<kind>` e espera até 10 s |
 | `update_entity` | sim | `upsertEntity` por id |
 | `relate` | sim | `relate` |
-| `save_workflow` | sim | grava a SKILL: só `operation` e `personal`; aceita `description` e `instructions` |
+| `save_workflow` | sim | grava a SKILL no lugar do tenant; `visibility` `private` (padrão, dono = quem chama), `members` ou `admins`; aceita `description` e `instructions` |
 | `read_skill` | não | a SKILL de um workflow: descrição, instruções, passos |
 | `run_workflow` | sim | executa e espera até `wait_seconds` |
 | `run_status` | não | só para o card (invisível ao modelo) |

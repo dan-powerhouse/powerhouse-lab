@@ -6,15 +6,16 @@
 // SDK e o executor leem os mesmos arquivos. Leitura e escrita do SKILL.md
 // usam o parser oficial do Agents SDK (agents/skills).
 //
+// Cada SKILL existe uma vez só e é lida na fonte na hora de usar.
 // Bucket R2 SKILLS (powerhouse-lab-skills):
-//   system/<nome>/                    workflows de sistema (catálogo do Lab)
-//   catalog/<nome>/                   capacidades oferecidas (catálogo do Lab)
-//   tenants/<tenant>/<nome>/          workflows do tenant (funcionamento + capacidades)
-//   users/<tenant>/<dono>/<nome>/     workflows de usuário (dono: pessoa ou agente)
+//   system/<nome>/             workflows de sistema (catálogo do Lab, compartilhados)
+//   catalog/<nome>/            capacidades oferecidas (catálogo do Lab, compartilhadas)
+//   tenants/<tenant>/<nome>/   workflows do tenant e dos seus usuários, num lugar só;
+//                              quem vê e quem edita sai das marcas (metadata)
 // =====================================================================
 import { type Skill, formatSkill, parseSkill } from "agents/skills";
 import { HttpError, sha256 } from "../shared/util";
-import { type Scope, type StepDefinition, TRIGGERS } from "./tipos";
+import { type StepDefinition, TRIGGERS, VISIBILITIES, type Visibility, type WorkflowType, typeOf } from "./tipos";
 
 export const SKILL_FILE = "SKILL.md";
 export const WORKFLOW_FILE = "workflow.json";
@@ -24,13 +25,16 @@ export type Definition = { steps: StepDefinition[] };
 /** O que o Lab lê do cabeçalho (metadata) de uma SKILL. */
 export type SkillMeta = {
   title: string;
-  scope: Scope;
+  visibility: Visibility;
+  type: WorkflowType;
   trigger: (typeof TRIGGERS)[number];
   eventType: string | null;
   scheduleSeconds: number | null;
   /** Só no catálogo: entra sozinha em todo tenant novo. */
   isDefault: boolean;
+  /** Quem criou (pessoa ou agente). Obrigatório em private. */
   owner: string | null;
+  /** De onde veio: catalog/<nome>@<versão> ou promoted:<dono>. */
   origin: string | null;
 };
 
@@ -50,7 +54,6 @@ export const skillPrefix = {
   system: (name: string) => `system/${name}/`,
   catalog: (name: string) => `catalog/${name}/`,
   tenant: (tenantId: string, name: string) => `tenants/${tenantId}/${name}/`,
-  user: (tenantId: string, owner: string, name: string) => `users/${tenantId}/${owner}/${name}/`,
 };
 
 const dirName = (prefix: string) => prefix.replace(/\/$/, "").split("/").pop()!;
@@ -59,10 +62,12 @@ export const versionOf = (markdown: string, workflow: string) => sha256(`${markd
 
 function readMeta(skill: Skill): SkillMeta {
   const m = skill.metadata;
-  const scope = m["lab-scope"] as Scope;
+  const visibility = m["lab-visibility"] as Visibility;
   const trigger = (m["lab-trigger"] ?? "manual") as SkillMeta["trigger"];
-  if (!["system", "capability", "operation", "personal"].includes(scope))
-    throw new HttpError(400, `SKILL ${skill.name}: metadata lab-scope inválido (${m["lab-scope"] ?? "vazio"})`);
+  if (!(VISIBILITIES as readonly string[]).includes(visibility))
+    throw new HttpError(400, `SKILL ${skill.name}: metadata lab-visibility deve ser ${VISIBILITIES.join(", ")} (veio ${m["lab-visibility"] ?? "vazio"})`);
+  if (visibility === "private" && !m["lab-owner"])
+    throw new HttpError(400, `SKILL ${skill.name}: workflow private precisa de lab-owner`);
   if (!(TRIGGERS as readonly string[]).includes(trigger))
     throw new HttpError(400, `SKILL ${skill.name}: metadata lab-trigger deve ser manual, schedule ou event`);
   const every = m["lab-schedule-seconds"] ? Number(m["lab-schedule-seconds"]) : null;
@@ -72,7 +77,8 @@ function readMeta(skill: Skill): SkillMeta {
     throw new HttpError(400, `SKILL ${skill.name}: trigger event precisa de lab-event-type`);
   return {
     title: m["lab-title"] || skill.name,
-    scope,
+    visibility,
+    type: typeOf(visibility),
     trigger,
     eventType: trigger === "event" ? m["lab-event-type"]! : null,
     scheduleSeconds: trigger === "schedule" ? every : null,
@@ -110,7 +116,7 @@ export type SkillInput = {
   name: string;
   title: string;
   description: string;
-  scope: Scope;
+  visibility: Visibility;
   trigger: SkillMeta["trigger"];
   eventType?: string | null;
   scheduleSeconds?: number | null;
@@ -125,7 +131,7 @@ export type SkillInput = {
 /** Monta os dois arquivos de uma SKILL (o SKILL.md sai pelo formatador oficial). */
 export function buildPackage(input: SkillInput): { markdown: string; workflow: string } {
   if (!NAME_RE.test(input.name)) throw new HttpError(400, `nome de SKILL inválido: ${input.name} (minúsculas, números e hífen)`);
-  const metadata: Record<string, string> = { "lab-title": input.title, "lab-scope": input.scope, "lab-trigger": input.trigger };
+  const metadata: Record<string, string> = { "lab-title": input.title, "lab-visibility": input.visibility, "lab-trigger": input.trigger };
   if (input.eventType) metadata["lab-event-type"] = input.eventType;
   if (input.scheduleSeconds) metadata["lab-schedule-seconds"] = String(input.scheduleSeconds);
   if (input.owner) metadata["lab-owner"] = input.owner;
@@ -169,17 +175,18 @@ export async function writePackage(bucket: R2Bucket, prefix: string, files: { ma
   return version;
 }
 
-/** Copia uma SKILL do catálogo para outro lugar, marcando a origem. */
-export function forkPackage(pkg: SkillPackage, origin: string, scope: Scope): SkillInput {
+/** Os campos de uma SKILL lida, para regravar com alguma marca trocada. */
+export function inputOf(pkg: SkillPackage): SkillInput {
   return {
     name: pkg.skill.name,
     title: pkg.meta.title,
     description: pkg.skill.description,
-    scope,
+    visibility: pkg.meta.visibility,
     trigger: pkg.meta.trigger,
     eventType: pkg.meta.eventType,
     scheduleSeconds: pkg.meta.scheduleSeconds,
-    origin: `${origin}@${pkg.version}`,
+    owner: pkg.meta.owner,
+    origin: pkg.meta.origin,
     instructions: pkg.skill.body,
     definition: pkg.definition,
   };

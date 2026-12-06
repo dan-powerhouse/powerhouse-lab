@@ -86,13 +86,13 @@ describe("MCP: ferramentas", () => {
     expect(rel.data.relation).toMatchObject({ from_id: obj.id, to_id: agentId });
 
     const saved = await tool(tk, "save_workflow", {
-      slug: "minha-rotina", name: "Minha rotina", scope: "personal", owner_id: sub,
+      slug: "minha-rotina", name: "Minha rotina",
       steps: [{ id: "espera", do: "wait_for_event", with: { type: "ok.{{run.id}}", timeout: "1 hour" } }],
     });
-    expect(saved.data.workflow).toMatchObject({ slug: "minha-rotina", scope: "personal", trigger: "manual", steps: 1 });
-    expect(saved.data.workflow.skill).toBe(`users/${tid}/${sub}/minha-rotina/`);
+    expect(saved.data.workflow).toMatchObject({ slug: "minha-rotina", type: "user", visibility: "private", owner_id: sub, trigger: "manual", steps: 1 });
+    expect(saved.data.workflow.skill).toBe(`tenants/${tid}/minha-rotina/`);
     const sk = await tool(tk, "read_skill", { workflow: "minha-rotina" });
-    expect(sk.data).toMatchObject({ name: "minha-rotina", scope: "personal", steps: [{ id: "espera", do: "wait_for_event" }] });
+    expect(sk.data).toMatchObject({ name: "minha-rotina", type: "user", visibility: "private", owner_id: sub, steps: [{ id: "espera", do: "wait_for_event" }] });
     const sys2 = await tool(tk, "read_skill", { workflow: "onboard-person" });
     expect(sys2.data.instructions).toContain("## Entradas");
 
@@ -107,7 +107,7 @@ describe("MCP: ferramentas", () => {
     const st = await until(() => tool(tk, "run_status", { run_id: run.data.run_id }), (r) => r.data.status === "done");
     expect(st.data.result.espera).toEqual({ by: sub });
 
-    const sys = await tool(tk, "save_workflow", { slug: "onboard-person", name: "x", scope: "operation", steps: [{ id: "a", do: "emit" }] });
+    const sys = await tool(tk, "save_workflow", { slug: "onboard-person", name: "x", visibility: "admins", steps: [{ id: "a", do: "emit" }] });
     expect(sys.isError).toBe(true);
     expect(sys.data.code).toBe("READ_ONLY");
 

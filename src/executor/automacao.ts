@@ -52,8 +52,7 @@ export class AutomationWorkflow extends WorkflowEntrypoint<Env, RunParams> {
 
     const steps: StepDefinition[] = await step.do("carregar definição", async (): Promise<any> => {
       if (definition) return definition.steps;
-      const wf = await tenant.getWorkflow(workflowId);
-      return wf.definition.steps;
+      return (await tenant.readSkill(workflowId)).steps;
     });
 
     const ctx: Ctx = { input, tenant: { id: tenantId }, run: { id: runId }, steps: {} };

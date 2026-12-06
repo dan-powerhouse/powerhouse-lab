@@ -22,7 +22,7 @@ O `TenantDO` de cada tenant é a fonte da verdade daquele tenant. O D1 guarda o 
 | Registro de entidades | `src/registro/` | Já construído |
 | Executor de workflows (Cloudflare Workflows) | `src/executor/` | Já construído |
 | Workflows como SKILLs (padrão Agent Skills), lidos pelo motor, pelo MCP e por agentes | `src/espacos/skills.ts` | Já construído |
-| Espaços de workflows: sistema, tenant (funcionamento e capacidades) e usuário (dono pessoa ou agente) | `src/espacos/` | Já construído |
+| Workflows de sistema, do tenant e de usuário: uma SKILL em um lugar só, com marcas de visibilidade | `src/espacos/` | Já construído |
 | MCP com leitura e escrita no registro e no executor | `src/acesso/mcp.ts` | Já construído |
 | Despachante: envia uma tarefa a uma entidade (passo `ask`) | `src/despachante/` | A construir (Fase 2b) |
 | Fila geral, vista pela fila pessoal de cada pessoa ou agente | `src/fila/` | A construir (Fase 2b) |
@@ -68,22 +68,33 @@ Todo workflow é uma pasta no padrão aberto [Agent Skills](https://developers.c
 | MCP (Claude) | `description` no catálogo, `read_skill` para as instruções |
 | Agentes do Agents SDK | o bucket como fonte de skills (`r2(env.SKILLS, { prefix })`), com `activate_skill` |
 
-Espaços no R2 `powerhouse-lab-skills`:
+**Regra: cada SKILL existe uma vez só e é lida na fonte na hora de usar.** Nada é copiado para "acompanhar" outra coisa.
 
-| Espaço | Caminho | Quem escreve |
+Lugares no R2 `powerhouse-lab-skills`:
+
+| Lugar | Caminho | Quem escreve |
 |---|---|---|
 | Sistema | `system/<nome>/` | Só o Lab: vem de `skills/system/` no repositório |
 | Catálogo de capacidades | `catalog/<nome>/` | Só o Lab: vem de `skills/catalog/` no repositório |
-| Tenant | `tenants/<tenant>/<nome>/` | O tenant: funcionamento (`operation`) e cópias das capacidades concedidas, que ele pode personalizar |
-| Usuário | `users/<tenant>/<dono>/<nome>/` | Workflows `personal`; o dono é uma pessoa ou um agente |
+| Tenant | `tenants/<tenant>/<nome>/` | O tenant: workflows do tenant e de usuários, no mesmo lugar |
 
-- **Catálogo declarativo:** a primeira chamada de cada isolate deixa `system/` e `catalog/` iguais ao repositório (`src/espacos/catalogo.ts`).
-- **Instalação no tenant:** a tabela `workflows` guarda qual SKILL, a versão (hash dos dois arquivos), o gatilho e se está ligada. Sistema fica referenciado; capacidade vira cópia no espaço do tenant.
+O tipo vem da marca `lab-visibility` da SKILL:
+
+| `lab-visibility` | Tipo | Quem vê o modelo |
+|---|---|---|
+| `lab` | sistema | só o admin do Lab |
+| `admins` | do tenant | admins do tenant |
+| `members` | do tenant | todos do tenant usam |
+| `private` | de usuário | o dono (`lab-owner`: pessoa ou agente); o admin do tenant vê o modelo, não as execuções |
+
+- **Catálogo declarativo:** a primeira chamada de cada isolate deixa `system/` e `catalog/` iguais ao repositório (`src/espacos/catalogo.ts`). Em execução, o Lab lê o catálogo só do R2.
+- **Instalação no tenant:** a tabela `workflows` guarda só qual SKILL (`skill_key`), a versão vista, se está ligada e a próxima hora da agenda. Visibilidade, dono e gatilho são um índice derivado da SKILL, refeito a cada leitura. Sistema e capacidades apontam para o catálogo; o tenant só ganha uma SKILL própria quando edita uma capacidade (`lab-origin: catalog/<nome>@<versão>`). Conceder a capacidade de novo volta a apontar para o catálogo e apaga a versão própria.
+- **Promoção:** um workflow `private` vira do tenant trocando a marca (`setVisibility`); a SKILL fica no mesmo lugar e guarda `lab-origin: promoted:<dono>`.
 - **Conferência:** todo `SKILL.md` passa pelo parser oficial (`agents/skills`); aviso do padrão é erro. Os passos passam pela mesma validação de sempre.
 
 ## Execução de workflows
 
-1. `startRun` lê a SKILL no R2. Se a versão mudou desde a instalação, a instalação acompanha (passos e gatilho). SKILL quebrada ou ausente: a execução não começa.
+1. `startRun` lê a SKILL no R2, na fonte. Se a versão mudou, o índice acompanha (gatilho, visibilidade, dono). SKILL quebrada ou ausente: a execução não começa.
 2. `startRun` grava a execução em `runs` e cria uma instância de `powerhouse-lab-automation` com o **mesmo id** da execução, levando os passos daquela versão. Mudar a SKILL depois não altera execuções em andamento. O log `run.started` registra a versão.
 3. `AutomationWorkflow` roda cada passo. Ações rodam em `step.do` com 3 tentativas e espera crescente. `sleep` e `wait_for_event` usam os passos nativos do Cloudflare Workflows.
 4. `wait_for_event` grava a espera em `waits` e para. Um `emit` do mesmo tipo entrega o evento com `sendEvent` e a execução continua.

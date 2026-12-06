@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { vi } from "vitest";
-import { catalogEntries, ensureCatalog, ensureControlPlane, tenantStub } from "./src";
+import { catalogFromR2, ensureCatalog, ensureControlPlane, tenantStub } from "./src";
 
 export const BASE = "https://lab.danpowerhouse.com";
 export const ADMIN = { authorization: "Bearer test-admin-token" };
@@ -30,8 +30,8 @@ export async function newTenant(prefix = "t") {
   const stub = tenantStub(env, id);
   await stub.init({ tenantId: id, slug, name: `Tenant ${slug}` });
   await ensureCatalog(env);
-  for (const p of catalogEntries("system")) await stub.installSkill(`system/${p.skill.name}`);
-  for (const p of catalogEntries("catalog").filter((c) => c.meta.isDefault)) await stub.installSkill(`catalog/${p.skill.name}`);
+  for (const p of await catalogFromR2(env, "system")) await stub.installSkill(`system/${p.skill.name}`);
+  for (const p of (await catalogFromR2(env, "catalog")).filter((c) => c.meta.isDefault)) await stub.installSkill(`catalog/${p.skill.name}`);
   return { id, slug, stub };
 }
 

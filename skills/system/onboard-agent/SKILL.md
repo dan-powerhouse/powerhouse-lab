@@ -3,7 +3,7 @@ name: onboard-agent
 description: "Cadastra um agente, liga ao responsável com responde_a e avisa com agent.onboarded. Use para registrar um agente de IA ou automação."
 metadata:
   lab-title: "Onboarding de agente"
-  lab-scope: "system"
+  lab-visibility: "lab"
   lab-trigger: "manual"
 ---
 

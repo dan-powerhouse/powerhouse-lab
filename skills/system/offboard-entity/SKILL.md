@@ -3,7 +3,7 @@ name: offboard-entity
 description: "Arquiva qualquer entidade e avisa com entity.offboarded. Use quando alguém ou algo deixa de fazer parte do tenant."
 metadata:
   lab-title: "Offboarding"
-  lab-scope: "system"
+  lab-visibility: "lab"
   lab-trigger: "manual"
 ---
 

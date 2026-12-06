@@ -94,10 +94,11 @@ export class TenantDO extends DurableObject<Env> {
   // ------------------------------------------------------------ espaços de workflows
 
   getWorkflow(ref: string) { return this.espacos.getWorkflow(ref); }
-  listWorkflows(scope?: string) { return this.espacos.listWorkflows(scope); }
+  listWorkflows(filter: { visibility?: string; owner?: string } = {}) { return this.espacos.listWorkflows(filter); }
   upsertWorkflow(w: WorkflowInput, opts: { trusted?: boolean } = {}, actor = "api") { return this.espacos.upsertWorkflow(w, opts, actor); }
   installSkill(source: string, actor = "system") { return this.espacos.installSkill(source, actor); }
   readSkill(ref: string) { return this.espacos.readSkill(ref); }
+  setVisibility(ref: string, visibility: "admins" | "members" | "private", actor = "api") { return this.espacos.setVisibility(ref, visibility, actor); }
   disableWorkflow(ref: string, actor = "api") { return this.espacos.disableWorkflow(ref, actor); }
 
   // ------------------------------------------------------------ executor

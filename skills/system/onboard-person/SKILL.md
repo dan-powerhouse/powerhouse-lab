@@ -3,7 +3,7 @@ name: onboard-person
 description: "Cadastra uma pessoa no tenant e avisa as capacidades com person.onboarded. Use para registrar alguém novo (nome, e-mail, papel)."
 metadata:
   lab-title: "Onboarding de pessoa"
-  lab-scope: "system"
+  lab-visibility: "lab"
   lab-trigger: "manual"
 ---
 

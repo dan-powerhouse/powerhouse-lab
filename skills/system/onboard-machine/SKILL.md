@@ -3,7 +3,7 @@ name: onboard-machine
 description: "Cadastra uma máquina, liga ao operador com operada_por e avisa com machine.onboarded. Use para registrar um computador, servidor ou equipamento."
 metadata:
   lab-title: "Onboarding de máquina"
-  lab-scope: "system"
+  lab-visibility: "lab"
   lab-trigger: "manual"
 ---
 

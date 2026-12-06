@@ -3,7 +3,7 @@ name: onboard-object
 description: "Cadastra um objeto, liga ao dono com pertence_a e avisa com object.onboarded. Use para registrar qualquer coisa física ou documento."
 metadata:
   lab-title: "Onboarding de objeto"
-  lab-scope: "system"
+  lab-visibility: "lab"
   lab-trigger: "manual"
 ---
 

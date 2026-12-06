@@ -3,7 +3,7 @@ name: aprovacao-de-cadastro
 description: "Deixa a entidade pendente, pede aprovação com approval.requested e espera approval.granted.<entity_id> por até 7 dias. Use quando um cadastro precisa de aprovação humana."
 metadata:
   lab-title: "Aprovação de cadastro"
-  lab-scope: "capability"
+  lab-visibility: "admins"
   lab-trigger: "manual"
   lab-default: "true"
 ---

@@ -25,11 +25,13 @@ Cada fase termina com código em produção, testes e docs atualizadas. Fase nov
 | Item | Estado |
 |---|---|
 | Todo workflow é uma SKILL no padrão Agent Skills (`SKILL.md` + `workflow.json`), conferida pelo parser oficial do Agents SDK | Já construído |
-| Bucket R2 `powerhouse-lab-skills` com os espaços sistema, catálogo, tenant e usuário | Já construído |
+| Bucket R2 `powerhouse-lab-skills`: `system/`, `catalog/` e um lugar por tenant | Já construído |
 | Catálogo no repositório (`skills/`), sincronizado no R2; o catálogo saiu do D1 | Já construído |
 | Execução usa a versão atual da SKILL e registra a versão; SKILL quebrada não roda | Já construído |
 | Workflows antigos adotados como SKILL na primeira execução | Já construído |
-| Espaço de usuário com dono pessoa ou agente | Já construído |
+| Fonte única: o tenant aponta para sistema e catálogo sem copiar; tipo pela marca `lab-visibility`; workflow de usuário com dono pessoa ou agente | Já construído |
+| Promoção de workflow privado para o tenant (`setVisibility`) | Já construído |
+| Papéis no tenant (admin, membro) e filtro de visibilidade no MCP e no HTTP; promoção pelo MCP; convite escolhe o papel | A construir (próximo PR) |
 | MCP `read_skill`, `save_workflow` com instruções; `GET /workflows/<ref>/skill` | Já construído |
 
 ## Fase 2b — Despachante e fila

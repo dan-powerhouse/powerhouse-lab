@@ -1,13 +1,14 @@
 // =====================================================================
 // POWERHOUSE LAB · CATÁLOGO DE SKILLS
-// As SKILLs de sistema e as capacidades oferecidas vivem no repositório
-// (skills/system, skills/catalog) e entram no Worker pelo build. A primeira
-// chamada de cada isolate deixa o R2 igual ao repositório: grava o que mudou
-// e apaga o que saiu. Tenants nunca escrevem em system/ nem em catalog/.
+// As SKILLs de sistema e as capacidades oferecidas são escritas no
+// repositório (skills/system, skills/catalog) e publicadas no R2 no deploy:
+// a primeira chamada de cada isolate deixa system/ e catalog/ iguais ao
+// repositório (grava o que mudou, apaga o que saiu). Em uso, o Lab lê o
+// catálogo só do R2. Tenants nunca escrevem em system/ nem em catalog/.
 // =====================================================================
 import type { Env } from "../shared/util";
 import { CATALOG } from "./catalogo.gen";
-import { type SkillPackage, parsePackage, skillPrefix, writePackage } from "./skills";
+import { type SkillPackage, parsePackage, readPackage, skillPrefix, writePackage } from "./skills";
 import { validateDefinition } from "./validacao";
 
 const SPACES = ["system", "catalog"] as const;
@@ -15,7 +16,7 @@ type Space = (typeof SPACES)[number];
 
 let packages: Map<string, SkillPackage> | null = null;
 
-/** As SKILLs do catálogo, conferidas (uma SKILL fora do padrão quebra o build de testes, não a produção). */
+/** O catálogo como está no repositório (só para publicar e para os testes). */
 export function catalog(): Map<string, SkillPackage> {
   if (!packages) {
     packages = new Map();
@@ -27,10 +28,22 @@ export function catalog(): Map<string, SkillPackage> {
   return packages;
 }
 
-export const catalogEntries = (space: Space) =>
-  [...catalog().entries()].filter(([k]) => k.startsWith(`${space}/`)).map(([, p]) => p);
-
-export const catalogSkill = (space: Space, name: string) => catalog().get(`${space}/${name}`) ?? null;
+/** O catálogo publicado no R2 (a fonte em uso). */
+export async function catalogFromR2(env: Env, space: Space): Promise<SkillPackage[]> {
+  const names = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const page = await env.SKILLS.list({ prefix: `${space}/`, delimiter: "/", cursor });
+    for (const p of page.delimitedPrefixes) names.add(p.slice(space.length + 1, -1));
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  const out: SkillPackage[] = [];
+  for (const n of [...names].sort()) {
+    const pkg = await readPackage(env.SKILLS, space === "system" ? skillPrefix.system(n) : skillPrefix.catalog(n), validateDefinition);
+    if (pkg) out.push(pkg);
+  }
+  return out;
+}
 
 let synced: Promise<void> | null = null;
 

@@ -7,7 +7,7 @@ import {
   type Env, HttpError, SLUG_RE, type Tenant,
   cleanError, json, newToken, sha256, tenantStub,
 } from "../shared/util";
-import { catalogSkill } from "../espacos/catalogo";
+import { ensureCatalog } from "../espacos/catalogo";
 
 export const COMMANDS = [
   "provision_tenant", "suspend_tenant", "resume_tenant", "grant_capability", "revoke_capability",
@@ -47,14 +47,16 @@ export async function runCommand(env: Env, command: string, a: Record<string, an
       return { tenant: t.slug, status };
     }
     case "grant_capability": {
-      const cap = catalogSkill("catalog", String(a.capability ?? ""));
-      if (!cap) throw new HttpError(404, `capacidade não existe no catálogo: ${a.capability}`);
+      const name = String(a.capability ?? "");
+      await ensureCatalog(env);
+      if (!/^[a-z0-9-]{1,64}$/.test(name) || !(await env.SKILLS.head(`catalog/${name}/SKILL.md`)))
+        throw new HttpError(404, `capacidade não existe no catálogo: ${a.capability}`);
       await env.DB.prepare(
         `INSERT INTO tenant_capabilities (tenant_id, capability_slug) VALUES (?, ?)
          ON CONFLICT (tenant_id, capability_slug) DO UPDATE SET revoked_at = NULL`,
-      ).bind(t.id, cap.skill.name).run();
-      const wf = await stub.installSkill(`catalog/${cap.skill.name}`, "admin");
-      return { tenant: t.slug, capability: cap.skill.name, workflow_id: wf.id };
+      ).bind(t.id, name).run();
+      const wf = await stub.installSkill(`catalog/${name}`, "admin");
+      return { tenant: t.slug, capability: name, workflow_id: wf.id };
     }
     case "revoke_capability": {
       await env.DB.prepare(
@@ -69,7 +71,7 @@ export async function runCommand(env: Env, command: string, a: Record<string, an
     case "upsert_workflow": {
       const { tenant: _t, ...wf } = a;
       const r = await stub.upsertWorkflow(wf as any, { trusted: false }, "admin");
-      return { id: r.id, slug: r.slug, scope: r.scope };
+      return { id: r.id, slug: r.slug, visibility: r.visibility };
     }
     case "run_workflow":
       return stub.startRun(a.workflow, a.input ?? {}, "admin");

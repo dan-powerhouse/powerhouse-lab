@@ -127,35 +127,37 @@ describe("espaços de workflows", () => {
   it("instala 6 de sistema + 2 capacidades padrão", async () => {
     const { stub } = await newTenant();
     const all = await stub.listWorkflows();
-    expect(all.filter((w: any) => w.scope === "system").map((w: any) => w.slug).sort()).toEqual([
+    expect(all.filter((w: any) => w.type === "system").map((w: any) => w.slug).sort()).toEqual([
       "offboard-entity", "onboard-agent", "onboard-app", "onboard-machine", "onboard-object", "onboard-person",
     ]);
-    expect((await stub.listWorkflows("capability")).map((w: any) => w.slug).sort()).toEqual(["aprovacao-de-cadastro", "backup-diario"]);
+    const caps = (await stub.listWorkflows({ visibility: "admins" })).filter((w: any) => w.skill_key.startsWith("catalog/"));
+    expect(caps.map((w: any) => w.slug).sort()).toEqual(["aprovacao-de-cadastro", "backup-diario"]);
   });
 
   it("protege sistema/capacidade e valida dono, gatilho e passos", async () => {
     const { stub } = await newTenant();
     const def = { steps: [{ id: "a", do: "emit", with: { type: "x" } }] };
     const base = { slug: `w-${uid()}`, name: "W", definition: def };
-    expect(await err(stub.upsertWorkflow({ ...base, scope: "system" }, { trusted: false }))).toContain("[403]");
-    expect(await err(stub.upsertWorkflow({ ...base, slug: "onboard-person", scope: "operation" }, { trusted: false }))).toContain("[403]");
-    expect(await err(stub.upsertWorkflow({ ...base, scope: "nada" } as any))).toContain("[400] scope inválido");
-    expect(await err(stub.upsertWorkflow({ ...base, scope: "personal" }))).toContain("[400] workflow pessoal precisa de owner_id de uma pessoa");
-    expect(await err(stub.upsertWorkflow({ ...base, scope: "operation", trigger_type: "schedule", schedule_every_seconds: 30 }))).toContain("schedule_every_seconds >= 60");
-    expect(await err(stub.upsertWorkflow({ ...base, scope: "operation", trigger_type: "event" }))).toContain("[400] trigger event precisa de event_type");
-    expect(await err(stub.upsertWorkflow({ ...base, scope: "operation", definition: { steps: [] } }))).toContain("pelo menos 1 passo");
-    expect(await err(stub.upsertWorkflow({ ...base, scope: "operation", definition: { steps: [{ id: "a", do: "voar" }] } })))
+    expect(await err(stub.upsertWorkflow({ ...base, visibility: "lab" } as any))).toContain("[400] visibility: admins, members ou private");
+    expect(await err(stub.upsertWorkflow({ ...base, slug: "onboard-person" }))).toContain("[403] workflows de sistema");
+    expect(await err(stub.upsertWorkflow({ ...base, visibility: "private" }))).toContain("[400] workflow private precisa de owner_id");
+    expect(await err(stub.upsertWorkflow({ ...base, owner_id: "obj_x" }))).toContain("[400] owner_id precisa ser uma pessoa ou um agente");
+    expect(await err(stub.upsertWorkflow({ ...base, trigger_type: "schedule", schedule_every_seconds: 30 }))).toContain("schedule_every_seconds >= 60");
+    expect(await err(stub.upsertWorkflow({ ...base, trigger_type: "event" }))).toContain("[400] trigger event precisa de event_type");
+    expect(await err(stub.upsertWorkflow({ ...base, definition: { steps: [] } }))).toContain("pelo menos 1 passo");
+    expect(await err(stub.upsertWorkflow({ ...base, definition: { steps: [{ id: "a", do: "voar" }] } })))
       .toContain("[400] ação desconhecida no passo a: voar (use entity.upsert, entity.archive, relation.create, emit, workflow.run, snapshot, blob.put, http, sleep, wait_for_event)");
-    expect(await err(stub.upsertWorkflow({ ...base, scope: "operation", definition: { steps: [{ id: "a", do: "emit" }, { id: "a", do: "emit" }] } })))
+    expect(await err(stub.upsertWorkflow({ ...base, definition: { steps: [{ id: "a", do: "emit" }, { id: "a", do: "emit" }] } })))
       .toContain("id de passo repetido: a");
     const p = await stub.upsertEntity({ kind: "person", name: "Dona" });
-    const w = await stub.upsertWorkflow({ ...base, scope: "personal", owner_id: p.id });
-    expect(w).toMatchObject({ kind: "workflow", scope: "personal", owner_id: p.id, trigger_type: "manual", enabled: 1, definition: def });
+    const w = await stub.upsertWorkflow({ ...base, owner_id: p.id });
+    expect(w).toMatchObject({ kind: "workflow", type: "user", visibility: "private", owner_id: p.id, trigger_type: "manual", enabled: 1 });
+    expect((await stub.readSkill(w.id)).steps).toEqual(def.steps);
   });
 
   it("desligar impede novas execuções", async () => {
     const { stub } = await newTenant();
-    const w = await stub.upsertWorkflow({ slug: "w-off", name: "W", scope: "operation", definition: { steps: [{ id: "a", do: "emit", with: { type: "x" } }] } });
+    const w = await stub.upsertWorkflow({ slug: "w-off", name: "W", definition: { steps: [{ id: "a", do: "emit", with: { type: "x" } }] } });
     expect(await stub.disableWorkflow("w-off")).toEqual({ workflow: "w-off", enabled: false });
     expect(await err(stub.startRun(w.id))).toContain("[409] workflow w-off está desligado");
   });
@@ -165,7 +167,7 @@ describe("executor (Cloudflare Workflows)", () => {
   it("roda passos com variáveis, if e emit", async () => {
     const { stub } = await newTenant();
     await stub.upsertWorkflow({
-      slug: "w-basico", name: "Básico", scope: "operation",
+      slug: "w-basico", name: "Básico",
       definition: {
         steps: [
           { id: "obj", do: "entity.upsert", with: { kind: "object", slug: "{{input.slug}}", name: "Obj {{input.slug}}" } },
@@ -218,7 +220,7 @@ describe("executor (Cloudflare Workflows)", () => {
   it("evento dispara workflow que escuta, sem disparar a si mesmo", async () => {
     const { stub } = await newTenant();
     await stub.upsertWorkflow({
-      slug: "eco", name: "Eco", scope: "operation", trigger_type: "event", event_type: "ping",
+      slug: "eco", name: "Eco", trigger_type: "event", event_type: "ping",
       definition: { steps: [{ id: "de-novo", do: "emit", with: { type: "ping" } }] },
     });
     const r = await stub.emit("ping", {}, "teste");
@@ -232,7 +234,7 @@ describe("executor (Cloudflare Workflows)", () => {
   it("falha de passo marca a execução com erro", async () => {
     const { stub } = await newTenant();
     await stub.upsertWorkflow({
-      slug: "quebra", name: "Quebra", scope: "operation",
+      slug: "quebra", name: "Quebra",
       definition: { steps: [{ id: "x", do: "entity.archive", with: { id: "obj_nao_existe" }, retries: 0 } as any] },
     });
     const { run_id } = await stub.startRun("quebra");

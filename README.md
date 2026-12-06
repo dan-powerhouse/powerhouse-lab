@@ -26,7 +26,7 @@ Registry multitenant e motor de execução de processos na Cloudflare. Guarda **
 | `src/index.ts` | Entrada do Worker: só roteamento | — | Já construído |
 | `src/acesso/` | MCP, autenticação mini-ID, admin, API HTTP | D1: `operators`, `identities`, `identity_tenants`, `api_tokens`, `admin_commands` | Já construído |
 | `src/registro/` | Entidades e relações | `entities`, `relations` | Já construído |
-| `src/espacos/` | Workflows como SKILLs nos espaços sistema, tenant e usuário; catálogo do Lab | `workflows`; R2 `powerhouse-lab-skills` | Já construído |
+| `src/espacos/` | Workflows como SKILLs, cada uma num lugar só (sistema, catálogo, tenant), com marcas de visibilidade | `workflows` (instalação); R2 `powerhouse-lab-skills` | Já construído |
 | `src/executor/` | Motor, tipos de passo, execuções, gatilhos e agenda | `runs`, `waits` | Já construído |
 | `src/tenant/` | `TenantDO`: hospeda os módulos, log encadeado | `meta`, `events` | Já construído |
 | `src/shared/` | Ambiente, erros, ids, plano de controle | D1: `tenants`, `directory`, `tenant_capabilities` | Já construído |
