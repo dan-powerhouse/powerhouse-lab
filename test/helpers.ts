@@ -90,7 +90,7 @@ export async function token(sub: string, over: Record<string, unknown> = {}) {
   })
     .setProtectedHeader({ alg: "ES256", kid: "test" })
     .setIssuer(env.AUTH_ISSUER)
-    .setAudience(env.AUTH_AUDIENCE!)
+    .setAudience((over.aud as string | undefined) ?? env.AUTH_AUDIENCE!)
     .setSubject(sub)
     .setIssuedAt()
     .setExpirationTime("10m")
