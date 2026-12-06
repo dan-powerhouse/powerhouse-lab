@@ -1,0 +1,32 @@
+# Depois que a main muda, o Workers Builds faz o deploy. Este job espera e confere a produção:
+# /health ok e o contrato no ar igual ao docs/openapi.json da main. Se falhar, o GitHub avisa.
+name: Produção
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Esperar o deploy e conferir
+        run: |
+          want=$(jq -S . docs/openapi.json)
+          for i in $(seq 1 40); do
+            sleep 20
+            health=$(curl -fsS https://lab.danpowerhouse.com/health || true)
+            live=$(curl -fsS https://lab.danpowerhouse.com/openapi.json | jq -S . || true)
+            if echo "$health" | jq -e '.status == "ok"' >/dev/null 2>&1 && [ "$live" = "$want" ]; then
+              echo "produção ok e com o contrato desta versão"; exit 0
+            fi
+          done
+          echo "a produção não ficou com o contrato desta versão em 13 minutos (ou /health falhou)"; exit 1
+      - name: Descoberta pública responde
+        run: |
+          curl -fsS https://lab.danpowerhouse.com/.well-known/api-catalog | jq -e '.linkset | length == 2'
+          curl -fsS https://lab.danpowerhouse.com/.well-known/mcp/server-card.json | jq -e '.serverInfo.name == "powerhouse-lab"'

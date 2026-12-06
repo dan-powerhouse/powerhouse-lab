@@ -14,5 +14,15 @@ export default defineConfig({
       },
     }),
   ],
-  test: { include: ["test/**/*.test.ts"] },
+  test: {
+    include: ["test/**/*.test.ts"],
+    // Cobertura mínima: o CI falha se cair (npm run test:coverage). Istanbul: o provedor que funciona no runtime Workers.
+    coverage: {
+      provider: "istanbul",
+      include: ["src/**/*.ts"],
+      exclude: ["src/**/*.gen.ts", "src/**/*.d.ts"],
+      reporter: ["text-summary"],
+      thresholds: { statements: 88, branches: 75, functions: 90, lines: 90 },
+    },
+  },
 });

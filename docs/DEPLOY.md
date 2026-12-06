@@ -8,7 +8,7 @@
 | Quem faz | Workers Builds, ligado ao repo `dan-powerhouse/powerhouse-lab`, pasta raiz `/` |
 | Comando | `npx wrangler deploy` |
 | Configuração | `wrangler.jsonc` (a única fonte; nada é configurado à mão no painel além do segredo) |
-| Antes do merge | CI no PR: typecheck, tela e SKILLs geradas, testes, audit, dry-run, gitleaks |
+| Antes do merge | CI no PR (abaixo); a `main` só aceita PR com os checks verdes |
 
 ## Recursos
 
@@ -39,6 +39,32 @@ Nada secreto vai no repositório. O `AUTH_CLIENT_ID` é público.
 - **Durable Objects:** cada objeto ativo pode terminar o trabalho com o código antigo por até 5 minutos antes de trocar (padrão da Cloudflare).
 - **Execuções em andamento (Workflows):** continuam do último passo salvo com o código novo. Por isso, mudar o significado de um tipo de passo existente exige cuidado: crie um tipo novo em vez de alterar o antigo.
 - **Schemas:** só `CREATE ... IF NOT EXISTS`. Coluna nova ou mudança de tabela existente precisa de passo de migração explícito no código e de teste.
+
+## CI: o que barra uma mudança ruim
+
+| Check | Pega |
+|---|---|
+| `npm audit signatures` · `npm audit --audit-level=high` | dependência sem assinatura do registro ou com falha conhecida alta |
+| Dependency review | PR que traz dependência com falha alta ou licença copyleft forte |
+| `npm run lint` | erro comum de código (oxlint, sem aviso) |
+| `npm run check` · `check:types` | erro de tipo; tipos do ambiente fora do `wrangler.jsonc` |
+| `check:ui` · `check:skills` · `check:openapi` | arquivo gerado diferente da fonte (tela, catálogo de SKILLs, contrato) |
+| `npm run test:coverage` | teste quebrado, cobertura abaixo do mínimo, rota sem proteção (`test/seguranca.test.ts`) |
+| Contrato da API | mudança que quebra quem usa a API (oasdiff contra a `main`); só passa com o rótulo `quebra-a-api` |
+| `wrangler deploy --dry-run` | Worker que não monta |
+| gitleaks e secret scanning do GitHub (com bloqueio no push) | segredo no código |
+| CodeQL | falha de segurança no TypeScript e nos workflows do GitHub |
+| Produção (depois do merge) | deploy que não sobe, `/health` fora ou contrato no ar diferente do da `main` |
+
+Toda action fica fixada por SHA, com permissões mínimas; o Dependabot abre PR quando há versão nova (npm e actions).
+
+## Proteção do repositório (GitHub → Settings)
+
+Configuração que só o dono do repositório faz:
+
+1. **Branches → Add branch ruleset** para `main`: exigir PR; exigir os checks `Lab (Worker, testes, tela)`, `Contrato da API (sem quebra)`, `gitleaks`, `CodeQL (javascript-typescript)`, `CodeQL (actions)` e `review`; exigir branch atualizada; bloquear force push e exclusão.
+2. **Code security**: ligar Dependency graph (o check `review` depende dele), Dependabot alerts e Dependabot security updates (secret scanning e push protection já estão ligados).
+3. **General → Pull Requests**: ligar "Automatically delete head branches".
 
 ## Regras de mudança
 

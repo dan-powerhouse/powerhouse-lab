@@ -10,13 +10,20 @@
     "build:ui": "node ui/build.mjs",
     "check:ui": "node ui/build.mjs && git diff --exit-code src/ui/view.gen.ts",
     "build:skills": "node skills/build.mjs",
-    "check:skills": "node skills/build.mjs && git diff --exit-code src/espacos/catalogo.gen.ts skills"
+    "check:skills": "node skills/build.mjs && git diff --exit-code src/espacos/catalogo.gen.ts skills",
+    "lint": "oxlint --deny-warnings src test ui scripts skills/build.mjs",
+    "test:coverage": "vitest run --coverage",
+    "types": "wrangler types --strict-vars=false",
+    "check:types": "wrangler types --strict-vars=false --check",
+    "openapi": "node scripts/openapi.mjs",
+    "check:openapi": "node scripts/openapi.mjs && git diff --exit-code docs/openapi.json"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.10.3",
-    "@cloudflare/workers-types": "^5.20261127.1",
     "@types/node": "^22.0.0",
+    "@vitest/coverage-istanbul": "^4.1.12",
     "esbuild": "^0.28.2",
+    "oxlint": "^1.96.0",
     "typescript": "^5.6.0",
     "vitest": "^4.1.12",
     "wrangler": "^4.171.0"

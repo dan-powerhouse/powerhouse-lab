@@ -13,6 +13,10 @@ Node 22. Tudo roda local: os testes e o `wrangler dev` simulam D1, R2, Durable O
 | `npm ci` | instala exatamente o `package-lock.json` |
 | `npm run check` | typecheck do Worker (`tsconfig.json`), da tela (`ui/tsconfig.json`) e dos testes (`test/tsconfig.json`) |
 | `npm test` | testes com `@cloudflare/vitest-plugin`, dentro do runtime Workers |
+| `npm run test:coverage` | os mesmos, com cobertura mínima (falha se cair; limites em `vitest.config.ts`) |
+| `npm run lint` | oxlint, sem aceitar aviso |
+| `npm run types` · `npm run check:types` | gera · confere `worker-configuration.d.ts` (tipos do ambiente, a partir do `wrangler.jsonc`) |
+| `npm run openapi` · `npm run check:openapi` | gera · confere `docs/openapi.json` (sobe o Worker local com o Wrangler e lê `/openapi.json`) |
 | `npm run build:ui` | gera `src/ui/view.gen.ts` a partir de `ui/` |
 | `npm run check:ui` | gera e falha se `src/ui/view.gen.ts` não estiver commitado igual |
 | `npm run build:skills` | gera `src/espacos/catalogo.gen.ts` a partir de `skills/` e formata cada `workflow.json` |
@@ -37,6 +41,8 @@ src/
 skills/               catálogo do Lab: system/ e catalog/, uma pasta por SKILL; build.mjs gera o catálogo;
                       publicas/: a SKILL pública do Lab (servida em /.well-known/agent-skills/)
 ui/                   código da tela dos cards
+scripts/              openapi.mjs (gera docs/openapi.json)
+worker-configuration.d.ts  gerado por `wrangler types` (não editar); segredos em src/shared/segredos.d.ts
 migrations/           schema do D1 (aplicado pelo Worker)
 test/                 testes
 docs/                 esta documentação
@@ -64,6 +70,7 @@ docs/                 esta documentação
 | `test/registro.test.ts` | registro, identidades do mini-ID, log, snapshot, workflows, motor (passos, espera, eventos, falha) |
 | `test/http.test.ts` | rotas, tokens, validação, Problem Details, provisionamento completo, comandos admin, cron |
 | `test/eu.test.ts` | `GET /me` e a ferramenta `me` (o mesmo resultado), HTTP com token do mini-ID por papel, schema da entrada dos workflows |
+| `test/seguranca.test.ts` | lê a lista de rotas: toda rota fechada recusa sem login; toda escrita no tenant pede admin (ou está liberada de propósito); membro recebe 403 antes de qualquer efeito |
 | `test/descoberta.test.ts` | raiz e `Link`, health, catálogo de APIs, OpenAPI cobrindo toda rota, cartão MCP, índice de SKILLs com digest, CORS, limite de uso, 405 |
 | `test/mcp.test.ts` | metadados, autenticação, papéis (admin do Lab, admin e membro do tenant), todas as ferramentas |
 | `test/skills.test.ts` | padrão Agent Skills, catálogo no R2 lido pelo Agents SDK, fonte única, marcas, versão por execução, SKILL quebrada, capacidades (referência e versão própria), promoção |

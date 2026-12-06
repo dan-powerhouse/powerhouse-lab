@@ -1,0 +1,17 @@
+# Atualizações automáticas de dependências (npm) e das actions (fixadas por SHA). Cada uma vira um PR que passa pelo CI.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      cloudflare:
+        patterns: ["wrangler", "@cloudflare/*", "agents", "chanfana"]
+      tudo-o-resto:
+        patterns: ["*"]
+        exclude-patterns: ["wrangler", "@cloudflare/*", "agents", "chanfana"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -2,7 +2,7 @@
 // Rodar: npm run build:ui  (o resultado vai commitado; o deploy não precisa rodar isto).
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 
 const here = new URL(".", import.meta.url);
 

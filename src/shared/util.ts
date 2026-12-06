@@ -10,34 +10,8 @@ import labAdminsSql from "../../migrations/0002_lab_admins.sql";
 import identitiesSql from "../../migrations/0003_identities.sql";
 import type { TenantDO } from "../tenant/tenant-do";
 
-export interface Env {
-  DB: D1Database;
-  BLOBS: R2Bucket;
-  /** SKILLs: system/, catalog/ e tenants/<tenant>/ (src/espacos/skills.ts). */
-  SKILLS: R2Bucket;
-  TENANT: DurableObjectNamespace<TenantDO>;
-  PROVISION: Workflow;
-  AUTOMATION: Workflow;
-  ADMIN_TOKEN?: string;
-  /** MCP: endereço público do endpoint (tem que ser igual ao que se cola no Claude). */
-  MCP_RESOURCE_URL: string;
-  /** MCP: emissor dos tokens (Supabase Auth do projeto). */
-  AUTH_ISSUER: string;
-  /** MCP: client_id do cliente OAuth "Claude — Powerhouse Lab" no Supabase. Vazio = MCP recusa tudo. */
-  AUTH_CLIENT_ID?: string;
-  /** MCP: audiência esperada (padrão do Supabase: "authenticated"). */
-  AUTH_AUDIENCE?: string;
-  /** MCP: só para teste local; em produção usa <AUTH_ISSUER>/.well-known/jwks.json. */
-  AUTH_JWKS_URL?: string;
-  /** HTTP: origens de navegador aceitas nas rotas com login, separadas por vírgula (ex.: a Queue). */
-  CORS_ORIGINS?: string;
-  /** Limite de uso por token ou IP (binding nativo de rate limiting). */
-  RATE_LIMITER?: RateLimit;
-  /** Convites: endereço do mini-ID (POST <MINI_ID_URL>/api/invite). */
-  MINI_ID_URL: string;
-  /** Convites: token do Lab no mini-ID (segredo, igual no Worker mini-identity). Sem ele, invite fica desligado. */
-  LAB_INVITE_TOKEN?: string;
-}
+/** Bindings e variáveis: `wrangler types` (worker-configuration.d.ts). Segredos: shared/segredos.d.ts. */
+export type Env = Cloudflare.Env;
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,47}$/;
 

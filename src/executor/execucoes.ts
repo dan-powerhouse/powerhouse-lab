@@ -19,6 +19,8 @@ export class Execucoes {
     const w = this.espacos.workflowRow(ref);
     if (!w.enabled || w.status !== "active") throw new HttpError(409, `workflow ${w.slug ?? w.id} está desligado`);
     // A execução leva os passos da versão atual da SKILL: editar a SKILL depois não muda uma execução em andamento.
+    const tenantId = this.c.tenantId;
+    if (!tenantId) throw new HttpError(409, "tenant ainda não foi inicializado");
     const { definition, skill } = await this.espacos.resolveForRun(w);
     checkInput(definition, input, w.slug ?? w.id);
     const runId = newId("run");
@@ -29,7 +31,7 @@ export class Execucoes {
     try {
       await this.c.env.AUTOMATION.create({
         id: runId,
-        params: { tenantId: this.c.tenantId, workflowId: w.id, runId, input: input ?? {}, definition, skill },
+        params: { tenantId, workflowId: w.id, runId, input: input ?? {}, definition, skill },
       });
     } catch (err) {
       this.c.sql.exec("UPDATE runs SET status = 'error', output = ?, finished_at = ? WHERE id = ?",
