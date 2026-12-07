@@ -59,6 +59,11 @@
     { "name": "powerhouse-lab-automation", "binding": "AUTOMATION", "class_name": "AutomationWorkflow" }
   ],
 
-  // Cron = lê a fila admin_commands do D1 a cada minuto.
-  "triggers": { "crons": ["* * * * *"] }
+  // Cloudflare Queues = comandos do admin (painel → Queues → powerhouse-lab-admin → Send message).
+  // Falha passageira: até 3 tentativas; depois, a mensagem fica na powerhouse-lab-admin-dlq.
+  "queues": {
+    "consumers": [
+      { "queue": "powerhouse-lab-admin", "max_batch_size": 10, "max_batch_timeout": 5, "max_retries": 3, "dead_letter_queue": "powerhouse-lab-admin-dlq" }
+    ]
+  }
 }

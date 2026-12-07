@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { createScheduledController } from "cloudflare:test";
+import { createExecutionContext, createMessageBatch, getQueueResult } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import worker from "../src/index";
 import { ADMIN, admin, call, newTenant, uid, until } from "./helpers";
@@ -143,13 +143,35 @@ describe("rotas HTTP", () => {
     expect(unknown.status).toBe(400);
   });
 
-  it("cron executa admin_commands pendentes", async () => {
-    const { slug } = await newTenant("cron");
-    const row = await env.DB.prepare("INSERT INTO admin_commands (command, args) VALUES ('snapshot_tenant', ?) RETURNING id")
-      .bind(JSON.stringify({ tenant: slug })).first<{ id: number }>();
-    await worker.scheduled(createScheduledController({ cron: "* * * * *" }), env);
-    const done = await env.DB.prepare("SELECT status, result FROM admin_commands WHERE id = ?").bind(row!.id).first<any>();
-    expect(done.status).toBe("done");
-    expect(JSON.parse(done.result).key).toContain("/snapshots/");
+  it("fila do admin (Cloudflare Queue): roda, descarta o inválido e o recusado, devolve o passageiro", async () => {
+    const { slug, id } = await newTenant("fila");
+    const msgs = [
+      { id: "ok", timestamp: new Date(), attempts: 1, body: { command: "snapshot_tenant", args: { tenant: slug } } },
+      { id: "texto", timestamp: new Date(), attempts: 1, body: JSON.stringify({ command: "suspend_tenant", args: { tenant: slug } }) },
+      { id: "token", timestamp: new Date(), attempts: 1, body: { command: "issue_token", args: { tenant: slug } } },
+      { id: "lixo", timestamp: new Date(), attempts: 1, body: "não é json" },
+      { id: "recusado", timestamp: new Date(), attempts: 1, body: { command: "snapshot_tenant", args: { tenant: "nao-existe" } } },
+    ];
+    const batch = createMessageBatch<unknown>("powerhouse-lab-admin", msgs);
+    const ctx = createExecutionContext();
+    await worker.queue(batch, env);
+    const r = await getQueueResult(batch, ctx);
+    expect(r.explicitAcks.sort()).toEqual(["lixo", "ok", "recusado", "texto", "token"]);
+    expect(r.retryMessages).toEqual([]);
+    expect((await env.BLOBS.list({ prefix: `tenants/${id}/snapshots/` })).objects.length).toBeGreaterThan(0);
+    expect(await env.DB.prepare("SELECT status FROM tenants WHERE slug = ?").bind(slug).first("status")).toBe("suspended");
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM api_tokens t JOIN tenants x ON x.id = t.tenant_id WHERE x.slug = ?").bind(slug).first("n")).toBe(0);
+
+    // Falha passageira (sem status do Lab): volta para a fila.
+    const real = env.DB.prepare.bind(env.DB);
+    const broken = createMessageBatch<unknown>("powerhouse-lab-admin", [{ id: "caiu", timestamp: new Date(), attempts: 1, body: { command: "resume_tenant", args: { tenant: slug } } }]);
+    const ctx2 = createExecutionContext();
+    (env.DB as any).prepare = () => { throw new Error("D1 fora do ar"); };
+    try {
+      await worker.queue(broken, env);
+    } finally {
+      (env.DB as any).prepare = real;
+    }
+    expect((await getQueueResult(broken, ctx2)).retryMessages.map((m) => m.msgId)).toEqual(["caiu"]);
   });
 });

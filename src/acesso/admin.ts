@@ -1,11 +1,14 @@
 // =====================================================================
 // POWERHOUSE LAB · ADMINISTRAÇÃO
-// Comandos do dono do Lab. Rodam por HTTP (/admin, com ADMIN_TOKEN) ou pelo
-// console do D1: uma linha 'pending' em admin_commands é executada pelo cron.
+// Comandos do dono do Lab. Rodam por HTTP (POST /admin/commands, com
+// ADMIN_TOKEN, resposta na hora) ou por uma mensagem na Cloudflare Queue
+// powerhouse-lab-admin (painel → Queues → Send message). O resultado da fila
+// vai para os Workers Logs; o que falha por erro passageiro volta para a fila
+// e, depois de 3 tentativas, cai na powerhouse-lab-admin-dlq.
 // =====================================================================
 import {
   type Env, HttpError, SLUG_RE, type Tenant,
-  cleanError, json, newToken, sha256, tenantStub,
+  cleanError, errorParts, json, newToken, sha256, tenantStub,
 } from "../shared/util";
 import { z } from "zod";
 import { catalogPackage } from "../espacos/catalogo";
@@ -85,36 +88,18 @@ async function runCommand(env: Env, command: string, a: Record<string, any>): Pr
       const token = newToken();
       await env.DB.prepare("INSERT INTO api_tokens (token_hash, tenant_id, label) VALUES (?, ?, ?)")
         .bind(sha256(token), t.id, a.label ?? null).run();
-      return { tenant: t.slug, token, aviso: "Copie agora. Depois apague: UPDATE admin_commands SET result = NULL WHERE id = <este id>" };
+      return { tenant: t.slug, token, aviso: "Copie agora: o Lab guarda só o hash e não mostra de novo." };
     }
     default:
       throw new HttpError(400, `comando desconhecido: ${command} (use ${COMMANDS.join(", ")})`);
   }
 }
 
-async function execute(env: Env, id: number, command: string, args: string) {
-  let status = "done";
-  let result: unknown;
+async function execute(env: Env, command: string, args: Record<string, unknown>) {
   try {
-    result = await runCommand(env, command, JSON.parse(args || "{}"));
+    return { command, status: "done", result: await runCommand(env, command, args) };
   } catch (err) {
-    status = "error";
-    result = { error: cleanError(err) };
-  }
-  await env.DB.prepare("UPDATE admin_commands SET status = ?, result = ?, processed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?")
-    .bind(status, JSON.stringify(result ?? null), id).run();
-  return { id, command, status, result };
-}
-
-/** Cron (a cada minuto): executa as linhas 'pending' da tabela admin_commands. */
-export async function processPending(env: Env) {
-  const { results } = await env.DB.prepare(
-    "SELECT id, command, args FROM admin_commands WHERE status = 'pending' ORDER BY id LIMIT 25",
-  ).all<{ id: number; command: string; args: string }>();
-  for (const c of results) {
-    const claim = await env.DB.prepare("UPDATE admin_commands SET status = 'running' WHERE id = ? AND status = 'pending'").bind(c.id).run();
-    if (!claim.meta.changes) continue;
-    await execute(env, c.id, c.command, c.args);
+    return { command, status: "error", result: { error: cleanError(err) } };
   }
 }
 
@@ -122,6 +107,45 @@ const AdminCommand = z.object({
   command: z.enum(COMMANDS),
   args: z.record(z.string(), z.unknown()).optional(),
 }).strict().meta({ id: "AdminCommand" });
+
+/** Pela fila, o resultado vai para os logs: emitir token só por HTTP, para o token não aparecer em log. */
+const QueuedCommand = AdminCommand.refine((m) => m.command !== "issue_token", { message: "issue_token só por POST /admin/commands" });
+
+/**
+ * Consumidor da Queue powerhouse-lab-admin. Mensagem: {"command": "...", "args": {...}}.
+ * Comando inválido ou recusado (4xx): registrado no log e descartado. Falha passageira: volta para a fila.
+ */
+export async function consumeAdminQueue(batch: MessageBatch<unknown>, env: Env) {
+  for (const msg of batch.messages) {
+    const parsed = QueuedCommand.safeParse(typeof msg.body === "string" ? safeJson(msg.body) : msg.body);
+    if (!parsed.success) {
+      console.error(JSON.stringify({ admin_queue: msg.id, status: "invalid", error: parsed.error.issues.map((i) => i.message).join("; ") }));
+      msg.ack();
+      continue;
+    }
+    const { command, args = {} } = parsed.data;
+    try {
+      const result = await runCommand(env, command, args);
+      console.log(JSON.stringify({ admin_queue: msg.id, command, status: "done", result }));
+      msg.ack();
+    } catch (err) {
+      // Erro do Lab com status 4xx (local ou vindo por RPC do Durable Object): recusa definitiva.
+      const parts = errorParts(err);
+      const recusado = parts !== null && parts.status < 500;
+      console.error(JSON.stringify({ admin_queue: msg.id, command, status: recusado ? "error" : "retry", attempts: msg.attempts, error: cleanError(err) }));
+      if (recusado) msg.ack();
+      else msg.retry();
+    }
+  }
+}
+
+const safeJson = (s: string) => {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return s;
+  }
+};
 
 /** Rotas /admin (secret ADMIN_TOKEN). Registradas em ./api.ts. */
 export const adminRoutes: LabRoute[] = [
@@ -146,13 +170,8 @@ export const adminRoutes: LabRoute[] = [
   },
   {
     method: "POST", path: "/admin/commands", auth: "admin", tag: "Admin", summary: "Rodar um comando de administração",
-    description: `Os mesmos comandos da tabela admin_commands do D1: ${COMMANDS.join(", ")}.`,
+    description: `Os mesmos comandos da Queue powerhouse-lab-admin, com a resposta na hora: ${COMMANDS.join(", ")}.`,
     body: AdminCommand,
-    handler: async (c) => {
-      const argsJson = JSON.stringify(c.body.args ?? {});
-      const row = await c.env.DB.prepare("INSERT INTO admin_commands (command, args, status) VALUES (?, ?, 'running') RETURNING id")
-        .bind(c.body.command, argsJson).first<{ id: number }>();
-      return json(await execute(c.env, row!.id, c.body.command, argsJson));
-    },
+    handler: async (c) => json(await execute(c.env, c.body.command, c.body.args ?? {})),
   },
 ];
