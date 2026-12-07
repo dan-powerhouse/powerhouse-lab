@@ -1,0 +1,72 @@
+# Configuração do repositório, uma vez só, rodada à mão (Actions → Configurar repositório → Run workflow).
+# Usa o token REPO_ADMIN_TOKEN (fine-grained, só este repositório) e apaga o próprio segredo no fim.
+# Depois de rodar, este arquivo sai do repositório.
+name: Configurar repositório
+on: workflow_dispatch
+permissions: {}
+jobs:
+  configurar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.REPO_ADMIN_TOKEN }}
+      R: ${{ github.repository }}
+    steps:
+      - name: Token presente
+        run: test -n "$GH_TOKEN" || { echo "falta o segredo REPO_ADMIN_TOKEN"; exit 1; }
+
+      # Dependabot alerts (liga junto o Dependency graph, de que o check "review" precisa) e security updates.
+      - name: Dependabot
+        run: |
+          gh api -X PUT "repos/$R/vulnerability-alerts" --silent
+          gh api -X PUT "repos/$R/automated-security-fixes" --silent
+          echo "Dependabot alerts e security updates ligados"
+
+      - name: Apagar a branch depois do merge
+        run: gh api -X PATCH "repos/$R" -F delete_branch_on_merge=true --jq '"delete_branch_on_merge=\(.delete_branch_on_merge)"'
+
+      # main: só por PR com os checks verdes e a branch atualizada; sem force push e sem exclusão.
+      - name: Ruleset da main
+        run: |
+          cat > ruleset.json <<'JSON'
+          {
+            "name": "main protegida",
+            "target": "branch",
+            "enforcement": "active",
+            "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
+            "rules": [
+              { "type": "deletion" },
+              { "type": "non_fast_forward" },
+              { "type": "pull_request", "parameters": {
+                  "required_approving_review_count": 0,
+                  "dismiss_stale_reviews_on_push": false,
+                  "require_code_owner_review": false,
+                  "require_last_push_approval": false,
+                  "required_review_thread_resolution": false } },
+              { "type": "required_status_checks", "parameters": {
+                  "strict_required_status_checks_policy": true,
+                  "required_status_checks": [
+                    { "context": "Lab (Worker, testes, tela)" },
+                    { "context": "Contrato da API (sem quebra)" },
+                    { "context": "gitleaks" },
+                    { "context": "CodeQL (javascript-typescript)" },
+                    { "context": "CodeQL (actions)" },
+                    { "context": "review" }
+                  ] } }
+            ]
+          }
+          JSON
+          id=$(gh api "repos/$R/rulesets" --jq '.[] | select(.name == "main protegida") | .id')
+          if [ -n "$id" ]; then gh api -X PUT "repos/$R/rulesets/$id" --input ruleset.json --silent; else gh api -X POST "repos/$R/rulesets" --input ruleset.json --silent; fi
+          echo "ruleset da main ativo"
+
+      - name: Apagar branches antigas
+        run: |
+          for b in skills convite-pelo-lab lab-modulos limpeza papeis descoberta eu plataforma ci mcp-resource-server; do
+            if gh api -X DELETE "repos/$R/git/refs/heads/$b" --silent 2>/dev/null; then echo "apagada: $b"; else echo "já não existe: $b"; fi
+          done
+
+      # O token de admin não fica guardado no repositório.
+      - name: Apagar o segredo REPO_ADMIN_TOKEN
+        if: always()
+        run: gh secret delete REPO_ADMIN_TOKEN -R "$R" && echo "segredo apagado" || echo "apague o segredo à mão em Settings → Secrets and variables → Actions"
