@@ -14,7 +14,7 @@
 import { createHash } from "node:crypto";
 import publicSkill from "../../skills/publicas/powerhouse-lab/SKILL.md";
 import { json } from "../shared/util";
-import { protectedResourceMetadata } from "./auth";
+import { throughMcpGate } from "./mcp";
 import type { LabRoute } from "./endpoint";
 
 export const LAB_VERSION = "1.0.0";
@@ -147,10 +147,14 @@ export const publicRoutes: LabRoute[] = [
   },
   {
     method: "GET", path: "/.well-known/oauth-protected-resource/mcp", auth: "public", tag: "Descoberta", summary: "Metadados de recurso protegido do /mcp (RFC 9728)",
-    handler: (c) => protectedResourceMetadata(c.env),
+    handler: (c) => throughMcpGate(c.req, c.env, c.c.executionCtx),
   },
   {
     method: "GET", path: "/.well-known/oauth-protected-resource", auth: "public", tag: "Descoberta", summary: "Metadados de recurso protegido (RFC 9728)",
-    handler: (c) => protectedResourceMetadata(c.env),
+    // A API HTTP aceita os mesmos tokens do /mcp: aponta para os mesmos metadados.
+    handler: (c) => {
+      const u = new URL(c.env.MCP_RESOURCE_URL);
+      return throughMcpGate(new Request(`${u.origin}/.well-known/oauth-protected-resource${u.pathname}`), c.env, c.c.executionCtx);
+    },
   },
 ];

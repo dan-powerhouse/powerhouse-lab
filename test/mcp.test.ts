@@ -8,24 +8,31 @@ describe("MCP: porta de entrada", () => {
   it("metadados de recurso protegido (RFC 9728)", async () => {
     const r = await call("/.well-known/oauth-protected-resource/mcp");
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({
+    expect(await r.json()).toMatchObject({
       resource: env.MCP_RESOURCE_URL,
       authorization_servers: [env.AUTH_ISSUER],
       bearer_methods_supported: ["header"],
-      scopes_supported: ["openid", "email", "profile", "offline_access"],
+      scopes_supported: ["openid", "email", "profile"],
       resource_name: "Powerhouse Lab",
     });
+    // A API HTTP aceita os mesmos tokens: a raiz aponta para os mesmos metadados.
+    expect(await (await call("/.well-known/oauth-protected-resource")).json()).toMatchObject({ resource: env.MCP_RESOURCE_URL });
   });
 
-  it("só POST, sem Origin estranho, com token válido do cliente do Lab e algum acesso", async () => {
-    expect((await call("/mcp")).status).toBe(405);
-    expect((await call("/mcp", { method: "POST", headers: { origin: "https://mal.example" } })).status).toBe(403);
+  it("porta do OAuthResourceServer: token válido do cliente do Lab, audiência do /mcp, algum acesso, só POST, sem Origin estranho", async () => {
     const anon = await mcp(null, "tools/list");
     expect(anon.status).toBe(401);
-    expect(anon.headers.get("www-authenticate")).toBe(
-      'Bearer resource_metadata="https://lab.danpowerhouse.com/.well-known/oauth-protected-resource/mcp"',
+    expect(anon.headers.get("www-authenticate")).toContain(
+      'resource_metadata="https://lab.danpowerhouse.com/.well-known/oauth-protected-resource/mcp"',
     );
+    const adminSub = crypto.randomUUID();
+    await labAdmin(adminSub);
+    const admin = await token(adminSub);
+    expect((await call("/mcp", { headers: { authorization: `Bearer ${admin}` } })).status).toBe(405);
+    expect((await call("/mcp", { method: "POST", headers: { authorization: `Bearer ${admin}`, origin: "https://mal.example" } })).status).toBe(403);
     const sub = crypto.randomUUID();
+    // token de outra audiência (ex.: "authenticated" de outro app do mini-ID) não entra no /mcp
+    expect((await mcp(await token(sub, { aud: "authenticated" }), "tools/list")).status).toBe(401);
     expect((await mcp(await token(sub, { client_id: "outro" }), "tools/list")).status).toBe(401);
     expect((await mcp(await token(sub, { role: "anon" }), "tools/list")).status).toBe(401);
     expect((await mcp(await token(sub, { is_anonymous: true }), "tools/list")).status).toBe(401);

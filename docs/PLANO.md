@@ -64,6 +64,23 @@ Qualquer frontend se monta lendo o Lab, sem rota fixa no código.
 - [x] Conferência da produção depois de cada merge
 - [ ] Proteção da `main` e Dependabot alerts nas configurações do GitHub (dono do repositório; passos em DEPLOY.md)
 
+## Antes do frontend da Queue
+
+Ordem aprovada. Regra: produto pronto da Cloudflare ou do Supabase primeiro; código próprio só para o domínio.
+
+- [x] A1. `/mcp` atrás do `OAuthResourceServer` (Workers OAuth Provider); o mini-ID continua emitindo os tokens
+- [ ] A2. Migrações do D1 e catálogo de SKILLs no deploy; sai o `ensureControlPlane`/`ensureCatalog`
+- [ ] A3. Cloudflare Queues no lugar de `admin_commands` + cron
+- [ ] A4. Lado simpático: eventos do mini-ID (Supabase) acordam o Lab por uma Queue, sem polling
+- [ ] A5. Cofre no Supabase: backup diário no Storage (S3), contatos no mini-ID, chave com menor privilégio
+- [ ] B6. Code Mode no MCP: `search` + `execute` sobre a API do Lab num Dynamic Worker, com a capacidade de quem chama
+- [ ] B7. SKILLs com código + Dynamic Workflows no lugar do interpretador de passos em JSON
+- [ ] C8. Fase 2b nativa (abaixo): `waitForEvent`, índice da fila no SQLite do DO, Queues para avisos
+- [ ] C9. Ferramentas da Queue no MCP (Code Mode) e o card da tarefa
+- [ ] C10. Identidade de agente autônomo (conta do mini-ID ↔ agente; capacidade por tarefa)
+- [ ] D11. Pedidos da Queue contra a API existente
+- [ ] D12. Cliente OAuth "Queue" no mini-ID, em `AUTH_CLIENT_ID`
+
 ## Fase 2b — Despachante e fila
 
 O motor da Queue. Contrato aprovado: [CONTRATOS.md §7](CONTRATOS.md#7-despachante-e-fila--a-construir-fase-2b).
@@ -153,7 +170,6 @@ Propostas. Nenhuma entra sem aprovação.
 |---|---|---|
 | Dynamic Workers (Worker Loader) | passo `code` e trabalho de agentes: código isolado, capacidade presa a agente + tenant + tarefa, segredos injetados sem o código vê-los | depois da Fase 2b |
 | Limite de concorrência por Workflow | proteger APIs externas chamadas por `http` | quando houver volume |
-| Workers OAuth Provider v1 (servidor de recurso) | substituir a verificação de token feita à mão no `/mcp` | Fase 3 |
 | K2 (fluxos de eventos duráveis) | log de eventos e comunicador | Fase 4 |
 | Artifacts (armazenamento estilo Git, beta aberto) | histórico de versões das SKILLs do tenant | a decidir |
 | Dynamic Workflows com SKILL que traz `scripts/` | workflow do tenant em código, carregado na hora, com os passos duráveis do Workflows | depois da Fase 2b |

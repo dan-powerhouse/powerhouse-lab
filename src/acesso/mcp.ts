@@ -10,7 +10,8 @@ import { KINDS } from "../registro/tipos";
 import { type ErrorCode, ERRORS } from "../shared/erros";
 import { type Env, type Tenant, errorParts, problemResponse, tenantStub } from "../shared/util";
 import { VIEW_HTML, VIEW_VERSION } from "../ui/view.gen";
-import { type Access, type Who, authenticate, ensurePresence } from "./auth";
+import { OAuthResourceServer } from "@cloudflare/workers-oauth-provider";
+import { type Access, type Who, ensurePresence, personOf, verifyToken } from "./auth";
 import { describeMe } from "./eu";
 import { Data, Id, InputSchema, Predicate, RegisterableKind, Steps } from "./esquemas";
 import { InviteError, requestInvite } from "./convites";
@@ -500,16 +501,20 @@ function buildServer(env: Env, access: Access, who: Who) {
   return server;
 }
 
-/** Ponto de entrada do /mcp. */
+/** O /mcp depois da porta: o token já foi conferido pelo OAuthResourceServer; `who` é quem entrou. */
 const MAX_BYTES = 1024 * 1024;
 
-export async function handleMcp(req: Request, env: Env): Promise<Response> {
+async function serveMcp(req: Request, env: Env, who: Who): Promise<Response> {
   if (req.method !== "POST") return problemResponse("METHOD_NOT_ALLOWED", "o /mcp só aceita POST", 405, { allow: "POST" });
   // Clientes MCP não mandam Origin; navegador de outro site manda. Bloqueia DNS rebinding / CSRF.
   const origin = req.headers.get("origin");
   if (origin && origin !== new URL(env.MCP_RESOURCE_URL).origin) return problemResponse("ORIGIN_NOT_ALLOWED", origin);
-  const auth = await authenticate(req, env);
-  if (auth instanceof Response) return auth;
+  let auth;
+  try {
+    auth = await personOf(env, who);
+  } catch {
+    return problemResponse("NO_ACCESS", undefined, 403, {}, { user_id: who.sub });
+  }
   const body = await req.arrayBuffer();
   if (body.byteLength > MAX_BYTES) return problemResponse("PAYLOAD_TOO_LARGE", "limite de 1 MB");
   const forwarded = new Request(req.url, { method: "POST", headers: req.headers, body });
@@ -520,3 +525,49 @@ export async function handleMcp(req: Request, env: Env): Promise<Response> {
     await handler.close();
   }
 }
+
+/**
+ * A porta do /mcp: o OAuthResourceServer da Cloudflare (Workers OAuth Provider) como servidor de recurso.
+ * Ele publica os metadados RFC 9728, responde 401 com o desafio Bearer, confere audiência e validade
+ * e só então chama o handler. Quem emite os tokens continua sendo o mini-ID (Supabase); o validador
+ * confere a assinatura com as chaves públicas dele.
+ */
+const gates = new Map<string, OAuthResourceServer<Env, Who>>();
+
+export function mcpGate(env: Env): OAuthResourceServer<Env, Who> {
+  const key = `${env.MCP_RESOURCE_URL} ${env.AUTH_ISSUER}`;
+  let gate = gates.get(key);
+  if (!gate) {
+    gate = new OAuthResourceServer<Env, Who>({
+      resourceMetadata: {
+        resource: env.MCP_RESOURCE_URL,
+        authorization_servers: [env.AUTH_ISSUER],
+        bearer_methods_supported: ["header"],
+        resource_name: "Powerhouse Lab",
+      },
+      requiredScopes: ["openid", "email", "profile"],
+      validateToken: (e) => async (resource, token) => {
+        let v;
+        try {
+          v = await verifyToken(token, e);
+        } catch {
+          return null;
+        }
+        // A audiência é a que o token traz: o host recusa se não for este recurso.
+        return {
+          props: v.who,
+          audience: v.audience.includes(resource) ? resource : (v.audience[0] ?? ""),
+          expiresAt: v.expiresAt,
+          userId: v.who.sub,
+          clientId: v.clientId,
+        };
+      },
+      handler: { fetch: (req, e, ctx) => serveMcp(req, e, ctx.props) },
+    });
+    gates.set(key, gate);
+  }
+  return gate;
+}
+
+/** Passa a requisição pela porta do /mcp. O contexto do Hono é o mesmo ExecutionContext do runtime. */
+export const throughMcpGate = (req: Request, env: Env, ctx: unknown) => mcpGate(env).fetch(req, env, ctx as ExecutionContext);
