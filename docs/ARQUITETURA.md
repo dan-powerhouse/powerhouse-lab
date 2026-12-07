@@ -45,7 +45,7 @@ Regra: cada tabela tem um único módulo dono. Só o dono escreve nela. Outro m�
 | Módulo | Tabelas (D1 `powerhouse-lab-control`) | Arquivo |
 |---|---|---|
 | `shared/` (plano de controle) | `tenants`, `directory`, `tenant_capabilities`, `v_tenant_overview` | `migrations/0001_control_plane.sql` |
-| `acesso/` | `api_tokens`, `admin_commands` | `migrations/0001_control_plane.sql` |
+| `acesso/` | `api_tokens` (comandos do admin: Queue `powerhouse-lab-admin`) | `migrations/` |
 | `acesso/` | `lab_admins` | `migrations/0002_lab_admins.sql` |
 | `acesso/` | `identities`, `memberships`, `v_identities` | `migrations/0003_identities.sql` |
 

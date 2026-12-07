@@ -1,38 +1,30 @@
 # Operação
 
-O painel da Cloudflare é o painel admin. Tudo abaixo roda em **Workers & Pages → D1 → powerhouse-lab-control → Console**.
+O painel da Cloudflare é o painel admin.
 
-## Comandos (fila `admin_commands`)
+## Comandos (Cloudflare Queue `powerhouse-lab-admin`)
 
-Cada comando é uma linha. O cron roda em até 1 minuto e grava `status` e `result` na mesma linha. Formato dos `args`: [CONTRATOS.md §6](CONTRATOS.md#6-comandos-admin--já-construído).
+No painel: **Storage & Databases → Queues → powerhouse-lab-admin → Send message**. Cada mensagem é um comando, em JSON. Formato dos `args`: [CONTRATOS.md §6](CONTRATOS.md#6-comandos-admin--já-construído).
 
-```sql
--- criar tenant (o dono vira pessoa pelo onboard-person)
-INSERT INTO admin_commands (command, args) VALUES
-('provision_tenant', '{"slug":"acme","name":"Acme Ltda","owner_email":"dono@acme.com","owner_name":"Dono"}');
+O resultado aparece em **Workers & Pages → powerhouse-lab → Logs** (procure `admin_queue`). Comando inválido ou recusado fica registrado no log e é descartado. Falha passageira volta para a fila; depois de 3 tentativas, a mensagem vai para a `powerhouse-lab-admin-dlq`.
 
--- resultado
-SELECT id, command, status, result FROM admin_commands ORDER BY id DESC LIMIT 20;
-
--- cadastrar (kind: person | agent | machine | object | app)
-INSERT INTO admin_commands (command, args) VALUES
-('onboard', '{"tenant":"acme","kind":"agent","input":{"name":"Assistente","model":"m1","owner_id":"per_..."}}');
-
--- capacidades
-INSERT INTO admin_commands (command, args) VALUES ('grant_capability',  '{"tenant":"acme","capability":"inventario-de-maquinas"}');
-INSERT INTO admin_commands (command, args) VALUES ('revoke_capability', '{"tenant":"acme","capability":"inventario-de-maquinas"}');
-
--- executar, emitir, copiar, suspender
-INSERT INTO admin_commands (command, args) VALUES ('run_workflow',    '{"tenant":"acme","workflow":"aprovacao-de-cadastro","input":{"entity_id":"agt_..."}}');
-INSERT INTO admin_commands (command, args) VALUES ('emit_event',      '{"tenant":"acme","type":"approval.granted.agt_...","payload":{"by":"per_..."}}');
-INSERT INTO admin_commands (command, args) VALUES ('snapshot_tenant', '{"tenant":"acme"}');
-INSERT INTO admin_commands (command, args) VALUES ('suspend_tenant',  '{"tenant":"acme"}');
-INSERT INTO admin_commands (command, args) VALUES ('resume_tenant',   '{"tenant":"acme"}');
+```json
+{"command":"provision_tenant","args":{"slug":"acme","name":"Acme Ltda","owner_email":"dono@acme.com","owner_name":"Dono"}}
+{"command":"onboard","args":{"tenant":"acme","kind":"agent","input":{"name":"Assistente","model":"m1","owner_id":"per_..."}}}
+{"command":"grant_capability","args":{"tenant":"acme","capability":"inventario-de-maquinas"}}
+{"command":"revoke_capability","args":{"tenant":"acme","capability":"inventario-de-maquinas"}}
+{"command":"run_workflow","args":{"tenant":"acme","workflow":"aprovacao-de-cadastro","input":{"entity_id":"agt_..."}}}
+{"command":"emit_event","args":{"tenant":"acme","type":"approval.granted.agt_...","payload":{"by":"per_..."}}}
+{"command":"snapshot_tenant","args":{"tenant":"acme"}}
+{"command":"suspend_tenant","args":{"tenant":"acme"}}
+{"command":"resume_tenant","args":{"tenant":"acme"}}
 ```
+
+`kind` do `onboard`: `person`, `agent`, `machine`, `object` ou `app`. Os mesmos comandos rodam por `POST /admin/commands` (com `ADMIN_TOKEN`), com o resultado na resposta.
 
 ## Workflows (SKILLs)
 
-Todo workflow é uma SKILL no R2 `powerhouse-lab-skills` (formato em [CONTRATOS.md §2](CONTRATOS.md#2-workflows-passos-e-skill--já-construído)).
+Todo workflow é uma SKILL: as do catálogo vão no Worker; as dos tenants, no R2 `powerhouse-lab-skills` (formato em [CONTRATOS.md §2](CONTRATOS.md#2-workflows-passos-e-skill--já-construído)).
 
 | O quê | Onde mudar | Vale quando |
 |---|---|---|
@@ -40,9 +32,11 @@ Todo workflow é uma SKILL no R2 `powerhouse-lab-skills` (formato em [CONTRATOS.
 | Capacidade do catálogo | `skills/catalog/<nome>/` no repositório; `lab-default: "true"` entra em todo tenant novo | depois do deploy; tenants que já têm a capacidade recebem a versão nova com `grant_capability` de novo |
 | Workflow do tenant ou de usuário | MCP `save_workflow` (`visibility` `admins`, `members` ou `private`), `POST /t/<slug>/workflows`, comando `upsert_workflow`, ou editando os arquivos em R2 → `powerhouse-lab-skills` → `tenants/<tenant>/<nome>/` | na próxima execução |
 
-Depois de mudar `skills/` no repositório, rode `npm run build:skills` e faça commit junto. `system/` e `catalog/` no R2 ficam sempre iguais ao repositório: o que for posto ali à mão é apagado. Uma SKILL de tenant editada à mão e quebrada não roda: a execução responde o erro e nada é criado. Para ver a SKILL de um workflow: MCP `read_skill` ou `GET /t/<slug>/workflows/<nome>/skill`.
+Depois de mudar `skills/` no repositório, rode `npm run build:skills` e faça commit junto. O catálogo (`system/` e `catalog/`) vai dentro do Worker; o R2 guarda só as SKILLs dos tenants. Uma SKILL de tenant editada à mão e quebrada não roda: a execução responde o erro e nada é criado. Para ver a SKILL de um workflow: MCP `read_skill` ou `GET /t/<slug>/workflows/<nome>/skill`.
 
 ## Acessos
+
+Token de app para um tenant: só por `POST /admin/commands` com `{"command":"issue_token","args":{"tenant":"acme","label":"meu-app"}}`. O token aparece uma vez, na resposta; o Lab guarda só o hash. Pela fila, `issue_token` é recusado, para o token não ir parar no log.
 
 O jeito normal de dar acesso é convidar pelo Claude: peça ao conector do Lab para convidar `pessoa@exemplo.pt` no tenant `X` com papel `member` ou `admin` (ferramenta `invite`, para admins do tenant e do Lab). A pessoa recebe o e-mail do mini-ID, aceita, cria a passkey e entra já com o papel naquele tenant. Quem já tem papel no tenant continua com o que tem. O que cada papel faz: [ARQUITETURA.md](ARQUITETURA.md#identidade-e-autoridade).
 
@@ -63,10 +57,6 @@ UPDATE memberships SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
 -- admin do Lab (tudo, em todos os tenants): dar e tirar
 INSERT INTO lab_admins (user_id, label) VALUES ('<uuid do mini-ID>', 'Nome');
 UPDATE lab_admins SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id = '<uuid>';
-
--- token de app para um tenant: copie do result e depois apague o result
-INSERT INTO admin_commands (command, args) VALUES ('issue_token', '{"tenant":"acme","label":"meu-app"}');
-UPDATE admin_commands SET result = NULL WHERE id = <id>;
 
 -- revogar token
 UPDATE api_tokens SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE label = 'meu-app';
@@ -101,7 +91,7 @@ A capacidade padrão `backup-diario` roda `snapshot` a cada 24 h em cada tenant 
 
 | Sintoma | Causa provável | O que fazer |
 |---|---|---|
-| Comando parado em `pending` | cron não rodou | Worker → Triggers: cron `* * * * *` ativo; Observability para erro |
+| Comando da fila sem resultado no log | consumidor parado ou mensagem na DLQ | Queues → powerhouse-lab-admin (consumidor `powerhouse-lab`) e powerhouse-lab-admin-dlq; Logs para o erro |
 | Comando com `status = error` | `result.error` diz o motivo | corrigir os `args` e inserir de novo |
 | MCP responde `NO_ACCESS` | pessoa sem papel em nenhum tenant | convidar com `invite` ou dar o papel em `memberships` |
 | MCP responde 401 | token de outro app ou expirado | reconectar o conector no Claude |

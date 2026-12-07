@@ -20,7 +20,7 @@
 | R2 | `powerhouse-lab-blobs` (arquivos, snapshots) e `powerhouse-lab-skills` (SKILLs) | já existem |
 | Durable Object | `TenantDO` (SQLite, migração `v1`) | deploy |
 | Workflows | `powerhouse-lab-provision-tenant`, `powerhouse-lab-automation` | deploy |
-| Cron | `* * * * *` | deploy |
+| Queues | `powerhouse-lab-admin` (comandos do admin) e `powerhouse-lab-admin-dlq` | já existem; o deploy liga o consumidor |
 
 O deploy (`npm run deploy`, o comando do Workers Builds) aplica as migrações do D1 (`migrations/`, com `wrangler d1 migrations apply`) antes de publicar o Worker. O catálogo de SKILLs (`skills/system`, `skills/catalog`) vai dentro do bundle do Worker; o R2 `powerhouse-lab-skills` guarda só as SKILLs dos tenants. As tabelas de cada `TenantDO` são criadas pelo próprio objeto na primeira chamada.
 

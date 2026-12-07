@@ -26,7 +26,7 @@ As ferramentas da Queue no MCP e a API `/q` mostram a mesma fila, com as mesmas 
 | `powerhouse-lab-skills`: todos os workflows como SKILLs (padrão Agent Skills) | R2 | Já construído |
 | `powerhouse-lab-automation`: motor de workflows | Workflows | Já construído |
 | `powerhouse-lab-provision-tenant`: cria tenant | Workflows | Já construído |
-| Cron `* * * * *`: fila de comandos do admin | Cron Triggers | Já construído |
+| Comandos do admin pela fila (painel → Queues → Send message) | Cloudflare Queues (com DLQ) | Já construído |
 | Limite de uso por token ou IP | Workers Rate Limiting | Já construído |
 
 ## Módulos do código
@@ -34,7 +34,7 @@ As ferramentas da Queue no MCP e a API `/q` mostram a mesma fila, com as mesmas 
 | Pasta | Responsabilidade | Tabelas que possui | Estado |
 |---|---|---|---|
 | `src/index.ts` | Entrada do Worker: só roteamento | — | Já construído |
-| `src/acesso/` | MCP, autenticação mini-ID, papéis, admin, API HTTP | D1: `lab_admins`, `identities`, `memberships`, `api_tokens`, `admin_commands` | Já construído |
+| `src/acesso/` | MCP, autenticação mini-ID, papéis, admin, API HTTP | D1: `lab_admins`, `identities`, `memberships`, `api_tokens`; Queue `powerhouse-lab-admin` | Já construído |
 | `src/registro/` | Entidades e relações | `entities`, `relations` | Já construído |
 | `src/espacos/` | Workflows como SKILLs, cada uma num lugar só (sistema, catálogo, tenant), com marcas de visibilidade | `workflows` (instalação); R2 `powerhouse-lab-skills` | Já construído |
 | `src/executor/` | Motor, tipos de passo, execuções, gatilhos e agenda | `runs`, `waits` | Já construído |

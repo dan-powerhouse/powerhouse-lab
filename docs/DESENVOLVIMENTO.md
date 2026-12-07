@@ -68,7 +68,7 @@ docs/                 esta documentação
 |---|---|
 | `test/unit.test.ts` | variáveis dos passos, utilitários, vocabulários, registro de passos, superfície RPC |
 | `test/registro.test.ts` | registro, identidades do mini-ID, log, snapshot, workflows, motor (passos, espera, eventos, falha) |
-| `test/http.test.ts` | rotas, tokens, validação, Problem Details, provisionamento completo, comandos admin, cron |
+| `test/http.test.ts` | rotas, tokens, validação, Problem Details, provisionamento completo, comandos admin, fila do admin (Queues) |
 | `test/eu.test.ts` | `GET /me` e a ferramenta `me` (o mesmo resultado), HTTP com token do mini-ID por papel, schema da entrada dos workflows |
 | `test/seguranca.test.ts` | lê a lista de rotas: toda rota fechada recusa sem login; toda escrita no tenant pede admin (ou está liberada de propósito); membro recebe 403 antes de qualquer efeito |
 | `test/descoberta.test.ts` | raiz e `Link`, health, catálogo de APIs, OpenAPI cobrindo toda rota, cartão MCP, índice de SKILLs com digest, CORS, limite de uso, 405 |

@@ -185,7 +185,7 @@ Erro de ferramenta: `isError: true` e texto JSON `{code, message, nextAction, de
 
 ## 6. Comandos admin — Já construído
 
-Por `POST /admin/commands` ou por uma linha em `admin_commands` (o cron roda em até 1 minuto e grava `status` e `result`).
+Por `POST /admin/commands` (resposta `{command, status, result}` na hora) ou por uma mensagem `{"command", "args"}` na Cloudflare Queue `powerhouse-lab-admin` (resultado nos Workers Logs; `issue_token` só por HTTP).
 
 | Comando | `args` |
 |---|---|

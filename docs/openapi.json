@@ -782,7 +782,7 @@
           "Admin"
         ],
         "summary": "Rodar um comando de administração",
-        "description": "Os mesmos comandos da tabela admin_commands do D1: provision_tenant, suspend_tenant, resume_tenant, grant_capability, revoke_capability, onboard, upsert_workflow, run_workflow, emit_event, snapshot_tenant, issue_token.\n\nSó com o secret ADMIN_TOKEN.",
+        "description": "Os mesmos comandos da Queue powerhouse-lab-admin, com a resposta na hora: provision_tenant, suspend_tenant, resume_tenant, grant_capability, revoke_capability, onboard, upsert_workflow, run_workflow, emit_event, snapshot_tenant, issue_token.\n\nSó com o secret ADMIN_TOKEN.",
         "security": [
           {
             "adminToken": []
