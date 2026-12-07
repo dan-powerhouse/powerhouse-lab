@@ -61,8 +61,11 @@
 
   // Cloudflare Queues = comandos do admin (painel → Queues → powerhouse-lab-admin → Send message).
   // Falha passageira: até 3 tentativas; depois, a mensagem fica na powerhouse-lab-admin-dlq.
+  // Sinais do mini-ID (lado simpático): POST /hooks/mini-id põe na fila; o consumidor acorda os tenants.
   "queues": {
+    "producers": [{ "binding": "SINAIS", "queue": "powerhouse-lab-sinais" }],
     "consumers": [
+      { "queue": "powerhouse-lab-sinais", "max_batch_size": 25, "max_batch_timeout": 2, "max_retries": 5, "dead_letter_queue": "powerhouse-lab-sinais-dlq" },
       { "queue": "powerhouse-lab-admin", "max_batch_size": 10, "max_batch_timeout": 5, "max_retries": 3, "dead_letter_queue": "powerhouse-lab-admin-dlq" }
     ]
   }

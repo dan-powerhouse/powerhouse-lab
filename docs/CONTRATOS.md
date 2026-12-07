@@ -133,6 +133,7 @@ Versão = os 16 primeiros caracteres do sha256 de `SKILL.md` + `workflow.json`. 
 | Descoberta | `/`, `/health`, `/openapi.json`, `/docs`, `/.well-known/api-catalog`, `/.well-known/mcp/server-card.json`, `/.well-known/agent-skills/index.json`, `/.well-known/oauth-protected-resource[/mcp]` | qualquer um, sem login |
 | Admin | `/admin/tenants`, `/admin/directory`, `/admin/commands` (§6) | `ADMIN_TOKEN` |
 | Eu | `/me` | token do mini-ID |
+| Sinais | `POST /hooks/mini-id` (§7) | só o mini-ID (`MINI_ID_HOOK_SECRET`) |
 | Tenant | `/t/{tenant}/...`: o tenant e o que posso nele, entidades, arquivo, relações, cadastro (`onboard`), workflows, SKILL, execuções, eventos, log | token do mini-ID (vale o papel da pessoa), token de app do tenant (vale como admin do tenant) ou `ADMIN_TOKEN` (admin do Lab); tenant `active` (senão 423) |
 
 Regras de toda rota:
@@ -221,3 +222,16 @@ Por `POST /admin/commands` (resposta `{command, status, result}` na hora) ou por
 | Papel | O mesmo de `memberships` (`admin`, `member`) que vale no MCP |
 
 O que a tela da Queue precisa, item por item: [PLANO.md](PLANO.md#fase-3--api-da-queue-e-membros).
+
+## 7. Sinais do mini-ID — Já construído
+
+O banco do mini-ID avisa o Lab por `POST /hooks/mini-id` (gatilhos com `pg_net`), com `Authorization: Bearer <MINI_ID_HOOK_SECRET>`. Corpo: `{type, user_id, session_id?, client_id?, banned?, at}`, só ids, nunca e-mail. O Lab responde 202 e põe o aviso na Queue `powerhouse-lab-sinais`. O consumidor grava o evento `type` (ator `mini-id`) em cada tenant ativo onde a pessoa tem lugar, e workflows com gatilho de evento podem responder.
+
+| `type` | Quando |
+|---|---|
+| `identity.created` | conta criada (convite aceito) |
+| `identity.updated` | e-mail, dados do perfil ou bloqueio mudaram (`banned`) |
+| `identity.deleted` | conta apagada |
+| `session.started` | login, inclusive a troca do código OAuth por tokens |
+| `session.refreshed` | troca do token de sessão (refresh) |
+| `session.ended` | sessão encerrada ou revogada |

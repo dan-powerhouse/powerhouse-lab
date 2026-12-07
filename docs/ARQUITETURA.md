@@ -115,6 +115,8 @@ Os tipos de passo ficam em um registro (`src/executor/passos.ts`). Um tipo novo 
 | `event` | `emit` inicia todo workflow ligado com `event_type` igual, exceto o que emitiu | Já construído |
 | `schedule` | Alarme do `TenantDO` roda os vencidos e reprograma | Já construído |
 
+Dois ritmos acordam a empresa. O **simpático** são os estímulos inesperados: o mini-ID (Supabase, sempre ligado) avisa quando uma identidade muda ou troca token de sessão. O aviso passa pela Queue `powerhouse-lab-sinais` e vira evento (`identity.*`, `session.*`) em cada tenant da pessoa ([CONTRATOS.md §7](CONTRATOS.md#7-sinais-do-mini-id--já-construído)). O **parassimpático** é a agenda: os alarmes de cada `TenantDO`.
+
 ## Log encadeado
 
 Toda escrita gera uma linha em `events` com `hash = sha256(prev|at|actor|type|entity_id|payload)`. `verifyLog` recalcula a cadeia. O `actor` diz quem fez: `api`, `admin`, `system`, `mini-id`, `mcp:<id>` (pessoa pelo MCP), `http:<id>` (pessoa pela API HTTP), `run:<id>`, `event:<tipo>`, `schedule`.

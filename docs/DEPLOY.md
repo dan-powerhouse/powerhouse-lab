@@ -20,7 +20,7 @@
 | R2 | `powerhouse-lab-blobs` (arquivos, snapshots) e `powerhouse-lab-skills` (SKILLs) | já existem |
 | Durable Object | `TenantDO` (SQLite, migração `v1`) | deploy |
 | Workflows | `powerhouse-lab-provision-tenant`, `powerhouse-lab-automation` | deploy |
-| Queues | `powerhouse-lab-admin` (comandos do admin) e `powerhouse-lab-admin-dlq` | já existem; o deploy liga o consumidor |
+| Queues | `powerhouse-lab-admin` (comandos do admin), `powerhouse-lab-sinais` (avisos do mini-ID) e uma DLQ de cada | já existem; o deploy liga produtor e consumidores |
 
 O deploy (`npm run deploy`, o comando do Workers Builds) aplica as migrações do D1 (`migrations/`, com `wrangler d1 migrations apply`) antes de publicar o Worker. O catálogo de SKILLs (`skills/system`, `skills/catalog`) vai dentro do bundle do Worker; o R2 `powerhouse-lab-skills` guarda só as SKILLs dos tenants. As tabelas de cada `TenantDO` são criadas pelo próprio objeto na primeira chamada.
 
@@ -32,6 +32,8 @@ Mudou o schema do D1: um arquivo novo em `migrations/` (nunca editar um que já 
 |---|---|---|
 | `ADMIN_TOKEN` | Worker → Settings → Variables and Secrets (tipo Secret) | API `/admin` e acesso admin a `/t/...`. Sem ele, `/admin` responde 503 e o console do D1 continua funcionando |
 | `LAB_INVITE_TOKEN` | Worker → Settings → Variables and Secrets (tipo Secret), **mesmo valor** no Worker `mini-identity` | Ferramenta `invite` do MCP. Sem ele, `invite` responde `INVITES_UNAVAILABLE` |
+
+| `MINI_ID_HOOK_SECRET` | Worker → Settings → Variables and Secrets (tipo Secret), **mesmo valor** no Vault do mini-ID (`lab_hook_secret`) | `POST /hooks/mini-id`: só o mini-ID avisa. Sem ele, a rota recusa tudo (401) e o mini-ID não envia nada |
 
 Nada secreto vai no repositório. O `AUTH_CLIENT_ID` é público.
 

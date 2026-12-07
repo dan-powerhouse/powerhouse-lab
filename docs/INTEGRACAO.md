@@ -36,6 +36,8 @@ O token passa se: assinatura bate com o JWKS (ES256, RS256 ou EdDSA), `iss` e `a
 
 O cliente e a `audience` são criados pelo repo do mini-ID (`ops/deploy/config/oauth-clients.json`). Mudou a URL do MCP: mude lá e aqui juntos.
 
+**Sinais do mini-ID — Já construído.** O mini-ID acorda o Lab quando algo acontece com uma identidade: conta criada, mudada ou apagada; sessão aberta, renovada ou encerrada. Os gatilhos ficam no banco do mini-ID (migração `lab_eventos` no repo do mini-ID) e mandam só ids para `POST /hooks/mini-id`. O Lab põe na Queue `powerhouse-lab-sinais`, e cada tenant da pessoa recebe o evento. O secret é o mesmo nos dois lados: `MINI_ID_HOOK_SECRET` no Worker e `lab_hook_secret` no Vault do Supabase. Formato: [CONTRATOS.md §7](CONTRATOS.md#7-sinais-do-mini-id--já-construído).
+
 ## Conector no Claude — Já construído
 
 Configurações → Conectores → Adicionar conector personalizado:
