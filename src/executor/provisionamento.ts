@@ -5,8 +5,8 @@
 
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
-import { catalogFromR2, ensureCatalog } from "../espacos/catalogo";
-import { type Env, SLUG_RE, ensureControlPlane, newId, tenantStub } from "../shared/util";
+import { catalogPackages } from "../espacos/catalogo";
+import { type Env, SLUG_RE, newId, tenantStub } from "../shared/util";
 
 export type ProvisionParams = { slug: string; name: string; owner_email?: string; owner_name?: string };
 
@@ -14,11 +14,6 @@ export class ProvisionTenantWorkflow extends WorkflowEntrypoint<Env, ProvisionPa
   async run(event: WorkflowEvent<ProvisionParams>, step: WorkflowStep) {
     const { slug, name, owner_email, owner_name } = event.payload;
     const db = this.env.DB;
-
-    await step.do("preparar plano de controle (D1)", async () => {
-      await ensureControlPlane(this.env);
-      return true;
-    });
 
     const tenantId = await step.do("registrar tenant no D1", async () => {
       if (!SLUG_RE.test(slug ?? "")) throw new NonRetryableError(`slug inválido: ${slug} (a-z, 0-9 e hífen)`);
@@ -39,15 +34,13 @@ export class ProvisionTenantWorkflow extends WorkflowEntrypoint<Env, ProvisionPa
     });
 
     await step.do("instalar workflows de sistema", async () => {
-      await ensureCatalog(this.env);
-      const names = (await catalogFromR2(this.env, "system")).map((p) => p.skill.name as string);
+      const names = catalogPackages("system").map((p) => p.skill.name as string);
       for (const n of names) await tenant.installSkill(`system/${n}`);
       return names;
     });
 
     await step.do("conceder capacidades padrão", async () => {
-      await ensureCatalog(this.env);
-      const names = (await catalogFromR2(this.env, "catalog")).filter((p) => p.meta.isDefault).map((p) => p.skill.name as string);
+      const names = catalogPackages("catalog").filter((p) => p.meta.isDefault).map((p) => p.skill.name as string);
       for (const n of names) {
         await db.prepare(
           `INSERT INTO tenant_capabilities (tenant_id, capability_slug) VALUES (?, ?)

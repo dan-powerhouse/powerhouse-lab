@@ -6,12 +6,11 @@
 // SDK e o executor leem os mesmos arquivos. Leitura e escrita do SKILL.md
 // usam o parser oficial do Agents SDK (agents/skills).
 //
-// Cada SKILL existe uma vez só e é lida na fonte na hora de usar.
-// Bucket R2 SKILLS (powerhouse-lab-skills):
-//   system/<nome>/             workflows de sistema (catálogo do Lab, compartilhados)
-//   catalog/<nome>/            capacidades oferecidas (catálogo do Lab, compartilhadas)
-//   tenants/<tenant>/<nome>/   workflows do tenant e dos seus usuários, num lugar só;
-//                              quem vê e quem edita sai das marcas (metadata)
+// Cada SKILL existe uma vez só e é lida na fonte na hora de usar:
+//   system/<nome>/             workflows de sistema (catálogo do Lab, no bundle)
+//   catalog/<nome>/            capacidades oferecidas (catálogo do Lab, no bundle)
+//   tenants/<tenant>/<nome>/   workflows do tenant e dos seus usuários, no R2 SKILLS
+//                              (powerhouse-lab-skills); quem vê e quem edita sai das marcas
 // =====================================================================
 import { type Skill, formatSkill, parseSkill } from "agents/skills";
 import { HttpError, sha256 } from "../shared/util";

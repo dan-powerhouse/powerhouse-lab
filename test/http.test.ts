@@ -3,7 +3,6 @@ import { createScheduledController } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import worker from "../src/index";
 import { ADMIN, admin, call, newTenant, uid, until } from "./helpers";
-import { ensureControlPlane } from "./src";
 
 describe("rotas HTTP", () => {
   it("raiz descreve o serviço; rota desconhecida dá 404", async () => {
@@ -145,7 +144,6 @@ describe("rotas HTTP", () => {
   });
 
   it("cron executa admin_commands pendentes", async () => {
-    await ensureControlPlane(env);
     const { slug } = await newTenant("cron");
     const row = await env.DB.prepare("INSERT INTO admin_commands (command, args) VALUES ('snapshot_tenant', ?) RETURNING id")
       .bind(JSON.stringify({ tenant: slug })).first<{ id: number }>();

@@ -1,5 +1,8 @@
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
+
+// As migrações do D1 (migrations/) entram nos testes como no deploy: aplicadas antes de cada arquivo.
+const migrations = await readD1Migrations("./migrations");
 
 export default defineConfig({
   plugins: [
@@ -10,12 +13,14 @@ export default defineConfig({
           ADMIN_TOKEN: "test-admin-token",
           AUTH_JWKS_URL: "https://jwks.test/keys",
           LAB_INVITE_TOKEN: "test-lab-invite-token-0123456789abcdef",
+          TEST_MIGRATIONS: migrations,
         },
       },
     }),
   ],
   test: {
     include: ["test/**/*.test.ts"],
+    setupFiles: ["./test/migracoes.ts"],
     // Cobertura mínima: o CI falha se cair (npm run test:coverage). Istanbul: o provedor que funciona no runtime Workers.
     coverage: {
       provider: "istanbul",

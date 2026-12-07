@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { vi } from "vitest";
-import { catalogFromR2, ensureCatalog, ensureControlPlane, tenantStub } from "./src";
+import { catalogPackages, tenantStub } from "./src";
 
 export const BASE = "https://lab.danpowerhouse.com";
 export const ADMIN = { authorization: "Bearer test-admin-token" };
@@ -23,15 +23,13 @@ export async function admin(command: string, args: Record<string, unknown> = {})
 
 /** Cria um tenant ativo como o workflow de provisionamento faria (sem esperar o motor). */
 export async function newTenant(prefix = "t") {
-  await ensureControlPlane(env);
   const slug = `${prefix}-${uid()}`;
   const id = `tnt_${uid()}${uid()}`;
   await env.DB.prepare("INSERT INTO tenants (id, slug, name, status) VALUES (?, ?, ?, 'active')").bind(id, slug, `Tenant ${slug}`).run();
   const stub = tenantStub(env, id);
   await stub.init({ tenantId: id, slug, name: `Tenant ${slug}` });
-  await ensureCatalog(env);
-  for (const p of await catalogFromR2(env, "system")) await stub.installSkill(`system/${p.skill.name}`);
-  for (const p of (await catalogFromR2(env, "catalog")).filter((c) => c.meta.isDefault)) await stub.installSkill(`catalog/${p.skill.name}`);
+  for (const p of catalogPackages("system")) await stub.installSkill(`system/${p.skill.name}`);
+  for (const p of catalogPackages("catalog").filter((c) => c.meta.isDefault)) await stub.installSkill(`catalog/${p.skill.name}`);
   return { id, slug, stub };
 }
 
@@ -99,13 +97,11 @@ export async function token(sub: string, over: Record<string, unknown> = {}) {
 
 /** Admin do Lab: vê e faz tudo. */
 export async function labAdmin(sub: string) {
-  await ensureControlPlane(env);
   await env.DB.prepare("INSERT OR REPLACE INTO lab_admins (user_id, label) VALUES (?, 'teste')").bind(sub).run();
 }
 
 /** Papel de uma pessoa num tenant. */
 export async function member(sub: string, tenantId: string, role: "admin" | "member" = "member") {
-  await ensureControlPlane(env);
   await env.DB.prepare(
     `INSERT INTO memberships (user_id, tenant_id, entity_id, role) VALUES (?, ?, ?, ?)
      ON CONFLICT (user_id, tenant_id) DO UPDATE SET role = excluded.role`,

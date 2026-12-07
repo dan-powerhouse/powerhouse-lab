@@ -13,9 +13,8 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { ZodError } from "zod";
-import { ensureCatalog } from "../espacos/catalogo";
 import { codeForStatus } from "../shared/erros";
-import { type Env, HttpError, ensureControlPlane, errorResponse, problemResponse, sha256 } from "../shared/util";
+import { type Env, HttpError, errorResponse, problemResponse, sha256 } from "../shared/util";
 import { adminRoutes, findTenant } from "./admin";
 import { LAB_VERSION, publicRoutes } from "./descoberta";
 import { type AppEnv, type LabRoute, type Mw, endpoint, honoPath } from "./endpoint";
@@ -53,12 +52,6 @@ const corsByRoute = cors({
   maxAge: 600,
 });
 app.use("*", (c, next) => (c.req.path === "/mcp" || c.req.path.startsWith("/admin") ? next() : corsByRoute(c, next)));
-
-// Até as migrações do D1 e o catálogo irem para o deploy (item 3 do plano).
-app.use("*", async (c, next) => {
-  if (c.req.method !== "OPTIONS") await Promise.all([ensureControlPlane(c.env), ensureCatalog(c.env)]);
-  return next();
-});
 
 /** Todo erro sai como Problem Details (RFC 9457), com o vocabulário de shared/erros.ts. */
 app.onError(async (err) => {

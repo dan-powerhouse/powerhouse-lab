@@ -1,8 +1,8 @@
 import { env } from "cloudflare:workers";
-import { loadSkillCatalog, parseSkill, r2 } from "agents/skills";
+import { loadSkillCatalog, parseSkill } from "agents/skills";
 import { describe, expect, it } from "vitest";
 import { admin, newTenant, settled, uid } from "./helpers";
-import { CATALOG, buildPackage, catalog, catalogFromR2, parsePackage, syncCatalog, validateDefinition } from "./src";
+import { CATALOG, buildPackage, catalogPackage, catalogPackages, catalogSkillSource, parsePackage, validateDefinition } from "./src";
 
 const err = (p: Promise<unknown>) => p.then(() => "ok", (e: Error) => e.message);
 const text = async (key: string) => (await env.SKILLS.get(key))?.text();
@@ -15,13 +15,15 @@ describe("formato SKILL", () => {
       "system/offboard-entity", "system/onboard-agent", "system/onboard-app", "system/onboard-machine",
       "system/onboard-object", "system/onboard-person",
     ]);
-    for (const [key, pkg] of catalog()) {
-      expect(pkg.skill.name).toBe(key.split("/")[1]);
-      expect(pkg.skill.description.length).toBeGreaterThan(20);
-      expect(pkg.meta).toMatchObject(key.startsWith("system/") ? { visibility: "lab", type: "system" } : { visibility: "admins", type: "tenant" });
+    for (const space of ["system", "catalog"] as const) {
+      for (const pkg of catalogPackages(space)) {
+        expect(catalogPackage(`${space}/${pkg.skill.name}/`)).toBe(pkg);
+        expect(pkg.skill.description.length).toBeGreaterThan(20);
+        expect(pkg.meta).toMatchObject(space === "system" ? { visibility: "lab", type: "system" } : { visibility: "admins", type: "tenant" });
+      }
     }
-    expect(catalog().get("catalog/backup-diario")!.meta).toMatchObject({ trigger: "schedule", scheduleSeconds: 86400, isDefault: true });
-    expect(catalog().get("catalog/inventario-de-maquinas")!.meta).toMatchObject({ trigger: "event", eventType: "machine.onboarded", isDefault: false });
+    expect(catalogPackage("catalog/backup-diario/")!.meta).toMatchObject({ trigger: "schedule", scheduleSeconds: 86400, isDefault: true });
+    expect(catalogPackage("catalog/inventario-de-maquinas/")!.meta).toMatchObject({ trigger: "event", eventType: "machine.onboarded", isDefault: false });
   });
 
   it("o que o Lab escreve, o parser oficial lê de volta igual", () => {
@@ -49,16 +51,14 @@ describe("formato SKILL", () => {
   });
 });
 
-describe("catálogo no R2", () => {
-  it("o R2 fica igual ao repositório e os agentes do Agents SDK leem o mesmo catálogo", async () => {
-    await env.SKILLS.put("system/velha/SKILL.md", "sobrou");
-    await env.SKILLS.put("catalog/backup-diario/SKILL.md", "editado à mão");
-    await syncCatalog(env);
-    expect(await env.SKILLS.head("system/velha/SKILL.md")).toBeNull();
-    expect(await text("catalog/backup-diario/SKILL.md")).toBe(CATALOG.find((b) => b.name === "backup-diario")!.markdown);
-    expect((await catalogFromR2(env, "catalog")).map((p) => p.skill.name)).toEqual(["aprovacao-de-cadastro", "backup-diario", "inventario-de-maquinas"]);
+describe("catálogo no bundle", () => {
+  it("vem com o Worker, sem nada no R2, e os agentes do Agents SDK leem o mesmo catálogo", async () => {
+    expect(catalogPackages("catalog").map((p) => p.skill.name)).toEqual(["aprovacao-de-cadastro", "backup-diario", "inventario-de-maquinas"]);
+    expect(catalogPackage("catalog/backup-diario/")!.markdown).toBe(CATALOG.find((b) => b.name === "backup-diario")!.markdown);
+    expect(catalogPackage("system/nao-existe/")).toBeNull();
+    expect((await env.SKILLS.list({ prefix: "system/" })).objects).toEqual([]);
 
-    const agentCatalog = await loadSkillCatalog([r2(env.SKILLS, { prefix: "system/", refreshIntervalMs: 0 })]);
+    const agentCatalog = await loadSkillCatalog([catalogSkillSource("system")]);
     expect(agentCatalog.skills.map((s) => s.skill.name as string).sort()).toEqual([
       "offboard-entity", "onboard-agent", "onboard-app", "onboard-machine", "onboard-object", "onboard-person",
     ]);
@@ -145,7 +145,7 @@ describe("fonte única", () => {
     });
     expect(own.skill_key).toBe(`tenants/${id}/inventario-de-maquinas/`);
     expect((await stub.readSkill("inventario-de-maquinas")).origin).toMatch(/^catalog\/inventario-de-maquinas@[0-9a-f]{16}$/);
-    expect(await text("catalog/inventario-de-maquinas/workflow.json")).not.toContain('"x"');
+    expect(catalogPackage("catalog/inventario-de-maquinas/")!.workflow).not.toContain('"x"');
     await admin("grant_capability", { tenant: slug, capability: "inventario-de-maquinas" });
     expect((await stub.getWorkflow("inventario-de-maquinas")).skill_key).toBe("catalog/inventario-de-maquinas/");
     expect(await keys(`tenants/${id}/inventario-de-maquinas/`)).toEqual([]);
