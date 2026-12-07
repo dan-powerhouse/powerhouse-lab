@@ -58,13 +58,24 @@ Nada secreto vai no repositório. O `AUTH_CLIENT_ID` é público.
 
 Toda action fica fixada por SHA, com permissões mínimas; o Dependabot abre PR quando há versão nova (npm e actions).
 
-## Proteção do repositório (GitHub → Settings)
+## Proteção do repositório (GitHub)
 
-Configuração que só o dono do repositório faz:
+Configurado em 07/12/2026:
 
-1. **Branches → Add branch ruleset** para `main`: exigir PR; exigir os checks `Lab (Worker, testes, tela)`, `Contrato da API (sem quebra)`, `gitleaks`, `CodeQL (javascript-typescript)`, `CodeQL (actions)` e `review`; exigir branch atualizada; bloquear force push e exclusão.
-2. **Code security**: ligar Dependency graph (o check `review` depende dele), Dependabot alerts e Dependabot security updates (secret scanning e push protection já estão ligados).
-3. **General → Pull Requests**: ligar "Automatically delete head branches".
+- **Ruleset "main protegida":** a `main` só muda por PR com estes checks verdes e a branch atualizada:
+  - `Lab (Worker, testes, tela)`
+  - `Contrato da API (sem quebra)`
+  - `gitleaks`
+  - `CodeQL (javascript-typescript)`
+  - `CodeQL (actions)`
+  - `review`
+
+  Também não aceita force push nem exclusão.
+- **Dependabot:** alerts, com o Dependency graph, e security updates ligados.
+- **Branches:** apagadas automaticamente depois do merge.
+- **Segredos:** secret scanning e push protection ligados.
+
+Para mudar essas configurações: GitHub → Settings (Rules, Advanced Security, General).
 
 ## Regras de mudança
 

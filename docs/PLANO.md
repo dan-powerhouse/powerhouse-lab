@@ -62,7 +62,7 @@ Qualquer frontend se monta lendo o Lab, sem rota fixa no código.
 - [x] Testes de segurança sobre a lista de rotas
 - [x] CodeQL, dependency review, Dependabot, `npm audit signatures`
 - [x] Conferência da produção depois de cada merge
-- [ ] Proteção da `main` e Dependabot alerts nas configurações do GitHub (dono do repositório; passos em DEPLOY.md)
+- [x] Proteção da `main` (ruleset), Dependabot alerts e security updates, branches apagadas depois do merge
 
 ## Antes do frontend da Queue
 
