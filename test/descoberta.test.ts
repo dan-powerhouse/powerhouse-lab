@@ -55,7 +55,7 @@ describe("descoberta pública", () => {
     expect(create.properties.kind.enum).toEqual(["person", "agent", "machine", "object", "app"]);
     expect(create.additionalProperties).toBe(false);
     expect(body.paths["/t/{tenant}/entities"].get.parameters.map((p: any) => p.name).sort()).toEqual(["after", "kind", "limit", "q", "status", "tenant"]);
-    expect(Object.keys(body.components.securitySchemes).sort()).toEqual(["adminToken", "miniId", "tenantToken"]);
+    expect(Object.keys(body.components.securitySchemes).sort()).toEqual(["adminToken", "hookToken", "miniId", "tenantToken"]);
     for (const ref of JSON.stringify(body).match(/"\$ref":"[^"]+"/g) ?? []) {
       const name = ref.split("/").pop()!.replace('"', "");
       expect(body.components.schemas[name], ref).toBeDefined();

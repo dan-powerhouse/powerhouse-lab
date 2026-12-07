@@ -20,6 +20,7 @@ import { LAB_VERSION, publicRoutes } from "./descoberta";
 import { type AppEnv, type LabRoute, type Mw, endpoint, honoPath } from "./endpoint";
 import { authorizeTenant, bearer, personRoutes, requireAdmin, requirePerson, tenantRoutes } from "./http";
 import { throughMcpGate } from "./mcp";
+import { hookAuth, hookRoutes } from "./sinais";
 import { isAdmin } from "./papeis";
 
 const app = new Hono<AppEnv>();
@@ -99,6 +100,7 @@ const openapi = fromHono(app, {
       { name: "Descoberta", description: "Sem login: o que um frontend ou agente lê para se montar" },
       { name: "Eu", description: "Quem chama e o que pode fazer" },
       { name: "Tenant" }, { name: "Registro" }, { name: "Workflows" }, { name: "Eventos" }, { name: "Admin" },
+      { name: "Sinais", description: "Avisos do mini-ID (Supabase) que acordam os tenants" },
     ],
   },
 });
@@ -107,6 +109,7 @@ openapi.registry.registerComponent("securitySchemes", "miniId", {
   description: "Token do mini-ID (OAuth 2.1 com PKCE). O servidor de autorização está em /.well-known/oauth-protected-resource.",
 });
 openapi.registry.registerComponent("securitySchemes", "tenantToken", { type: "http", scheme: "bearer", description: "Token de app de um tenant (comando issue_token)" });
+openapi.registry.registerComponent("securitySchemes", "hookToken", { type: "http", scheme: "bearer", description: "Secret MINI_ID_HOOK_SECRET, guardado também no Vault do mini-ID" });
 openapi.registry.registerComponent("securitySchemes", "adminToken", { type: "http", scheme: "bearer", description: "Secret ADMIN_TOKEN do Worker" });
 
 const adminAuth: Mw = (c, next) => {
@@ -130,13 +133,18 @@ const needAdmin: Mw = (c, next) => {
 
 function register(r: LabRoute) {
   const path = honoPath(r.path);
-  const mws: Mw[] = r.auth === "admin" ? [adminAuth] : r.auth === "person" ? [personAuth] : r.auth === "tenant" ? [tenantAuth, ...(r.need ? [needAdmin] : [])] : [];
+  const mws: Mw[] =
+    r.auth === "admin" ? [adminAuth]
+    : r.auth === "person" ? [personAuth]
+    : r.auth === "tenant" ? [tenantAuth, ...(r.need ? [needAdmin] : [])]
+    : r.auth === "hook" ? [hookAuth]
+    : [];
   const method = r.method.toLowerCase() as "get" | "post" | "put" | "patch" | "delete";
   (openapi as any)[method](path, ...mws, endpoint(path, r));
 }
 
 /** Todas as rotas com contrato. O /openapi.json é gerado delas. */
-export const ROUTES: LabRoute[] = [...publicRoutes, ...personRoutes, ...adminRoutes, ...tenantRoutes];
+export const ROUTES: LabRoute[] = [...publicRoutes, ...personRoutes, ...adminRoutes, ...tenantRoutes, ...hookRoutes];
 ROUTES.forEach(register);
 
 export { app };

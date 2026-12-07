@@ -23,15 +23,17 @@ export type AppContext = Context<AppEnv>;
  * - public: qualquer um, sem login;
  * - admin: secret ADMIN_TOKEN;
  * - tenant: token do mini-ID (vale o papel), token de app do tenant (admin do tenant) ou ADMIN_TOKEN;
- * - person: token do mini-ID.
+ * - person: token do mini-ID;
+ * - hook: só o mini-ID (secret MINI_ID_HOOK_SECRET).
  */
-export type Auth = "public" | "admin" | "tenant" | "person";
+export type Auth = "public" | "admin" | "tenant" | "person" | "hook";
 
 const SECURITY: Record<Auth, Record<string, string[]>[]> = {
   public: [],
   admin: [{ adminToken: [] }],
   tenant: [{ miniId: [] }, { tenantToken: [] }, { adminToken: [] }],
   person: [{ miniId: [] }],
+  hook: [{ hookToken: [] }],
 };
 
 const AUTH_NOTE: Record<Auth, string> = {
@@ -39,6 +41,7 @@ const AUTH_NOTE: Record<Auth, string> = {
   admin: "Só com o secret ADMIN_TOKEN.",
   tenant: "Token do mini-ID (a resposta respeita o papel da pessoa no tenant), token de app do tenant (vale como admin do tenant) ou ADMIN_TOKEN.",
   person: "Token do mini-ID.",
+  hook: "Só o mini-ID, com o secret MINI_ID_HOOK_SECRET.",
 };
 
 /** Problem Details (RFC 9457) com o código do Lab: o formato de todo erro. */
