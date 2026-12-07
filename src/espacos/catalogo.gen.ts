@@ -1,5 +1,5 @@
 // Gerado a partir de skills/ por: npm run build:skills (não editar à mão).
-// O catálogo do Lab: SKILLs de sistema e capacidades que vão para o R2 no deploy.
+// O catálogo do Lab: SKILLs de sistema e capacidades, dentro do bundle do Worker.
 
 import system_offboard_entity_md from "../../skills/system/offboard-entity/SKILL.md";
 import system_offboard_entity_wf from "../../skills/system/offboard-entity/workflow.json";

@@ -69,7 +69,7 @@ Qualquer frontend se monta lendo o Lab, sem rota fixa no código.
 Ordem aprovada. Regra: produto pronto da Cloudflare ou do Supabase primeiro; código próprio só para o domínio.
 
 - [x] A1. `/mcp` atrás do `OAuthResourceServer` (Workers OAuth Provider); o mini-ID continua emitindo os tokens
-- [ ] A2. Migrações do D1 e catálogo de SKILLs no deploy; sai o `ensureControlPlane`/`ensureCatalog`
+- [x] A2. Migrações do D1 aplicadas no deploy (`wrangler d1 migrations apply`); catálogo de SKILLs no bundle do Worker; saem o `ensureControlPlane`/`ensureCatalog`
 - [ ] A3. Cloudflare Queues no lugar de `admin_commands` + cron
 - [ ] A4. Lado simpático: eventos do mini-ID (Supabase) acordam o Lab por uma Queue, sem polling
 - [ ] A5. Cofre no Supabase: backup diário no Storage (S3), contatos no mini-ID, chave com menor privilégio

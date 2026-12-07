@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const root = dirname(fileURLToPath(import.meta.url));
 const lines = [
   "// Gerado a partir de skills/ por: npm run build:skills (não editar à mão).",
-  "// O catálogo do Lab: SKILLs de sistema e capacidades que vão para o R2 no deploy.",
+  "// O catálogo do Lab: SKILLs de sistema e capacidades, dentro do bundle do Worker.",
   "",
 ];
 const entries = [];

@@ -92,7 +92,7 @@ O tipo vem da marca `lab-visibility` da SKILL:
 
 O que cada papel vê e faz: [Identidade e autoridade](#identidade-e-autoridade).
 
-- **Catálogo declarativo:** a primeira chamada de cada isolate deixa `system/` e `catalog/` iguais ao repositório (`src/espacos/catalogo.ts`). Em execução, o Lab lê o catálogo só do R2.
+- **Catálogo no bundle:** `skills/system` e `skills/catalog` entram no bundle do Worker (`catalogo.gen.ts`): cada deploy traz o catálogo junto com o código que o usa, sem sincronizar nada. Agentes leem o mesmo catálogo como fonte `manifest` do Agents SDK (`catalogSkillSource`). O R2 guarda só as SKILLs dos tenants.
 - **Instalação no tenant:** a tabela `workflows` guarda só qual SKILL (`skill_key`), a versão vista, se está ligada e a próxima hora da agenda. Visibilidade, dono e gatilho são um índice derivado da SKILL, refeito a cada leitura. Sistema e capacidades apontam para o catálogo; o tenant só ganha uma SKILL própria quando edita uma capacidade (`lab-origin: catalog/<nome>@<versão>`). Conceder a capacidade de novo volta a apontar para o catálogo e apaga a versão própria.
 - **Promoção:** um workflow `private` vira do tenant trocando a marca (`setVisibility`); a SKILL fica no mesmo lugar e guarda `lab-origin: promoted:<dono>`.
 - **Conferência:** todo `SKILL.md` passa pelo parser oficial (`agents/skills`); aviso do padrão é erro. Os passos passam pela mesma validação de sempre.

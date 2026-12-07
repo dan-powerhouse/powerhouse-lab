@@ -5,9 +5,6 @@
 // =====================================================================
 import { type ErrorCode, ERRORS, codeForStatus, problem } from "./erros";
 import { createHash, randomBytes } from "node:crypto";
-import controlSql from "../../migrations/0001_control_plane.sql";
-import labAdminsSql from "../../migrations/0002_lab_admins.sql";
-import identitiesSql from "../../migrations/0003_identities.sql";
 import type { TenantDO } from "../tenant/tenant-do";
 
 /** Bindings e variáveis: `wrangler types` (worker-configuration.d.ts). Segredos: shared/segredos.d.ts. */
@@ -60,18 +57,6 @@ type TenantApi = {
 };
 export const tenantStub = (env: Env, tenantId: string) =>
   env.TENANT.get(env.TENANT.idFromName(tenantId)) as unknown as TenantApi;
-
-let controlPlane: Promise<void> | null = null;
-/** Aplica o schema do D1 uma vez por isolate (idempotente). */
-export function ensureControlPlane(env: Env): Promise<void> {
-  controlPlane ??= env.DB.batch([...splitSql(controlSql), ...splitSql(labAdminsSql), ...splitSql(identitiesSql)].map((s) => env.DB.prepare(s)))
-    .then(() => undefined)
-    .catch((err) => {
-      controlPlane = null;
-      throw err;
-    });
-  return controlPlane;
-}
 
 export const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(data, null, 2), {

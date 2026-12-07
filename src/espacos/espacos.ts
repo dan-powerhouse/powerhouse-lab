@@ -14,7 +14,7 @@ import schema from "./schema.sql";
 import { type Row, type TenantCore, blank, out } from "../tenant/core";
 import type { Registro } from "../registro/registro";
 import { HttpError, now, splitSql } from "../shared/util";
-import { ensureCatalog } from "./catalogo";
+import { catalogPackage, isCatalogKey } from "./catalogo";
 import {
   type Definition, type SkillInput, type SkillPackage, buildPackage, inputOf, parsePackage, readPackage, skillPrefix, writePackage,
 } from "./skills";
@@ -113,13 +113,12 @@ export class Espacos {
    * tenant volta para a do catálogo.
    */
   async installSkill(source: string, actor = "system") {
-    await ensureCatalog(this.c.env);
     const parts = source.split("/");
     const [space, name] = parts;
     if ((space !== "system" && space !== "catalog") || !name || parts.length !== 2)
       throw new HttpError(400, `origem de SKILL inválida: ${source} (use system/<nome> ou catalog/<nome>)`);
     const key = space === "system" ? skillPrefix.system(name) : skillPrefix.catalog(name);
-    const pkg = await readPackage(this.bucket, key, validateDefinition);
+    const pkg = catalogPackage(key);
     if (!pkg) throw new HttpError(404, `SKILL não existe no catálogo: ${source}`);
     const own = this.c.one(`${SELECT} WHERE e.kind = 'workflow' AND e.slug = ?`, name);
     if (own?.skill_key?.startsWith("tenants/")) await this.deleteSkill(own.skill_key);
@@ -198,11 +197,8 @@ export class Espacos {
    * índice (marcas e gatilho) e o nome da entidade.
    */
   private async currentPackage(row: Row): Promise<SkillPackage | null> {
-    let pkg = await readPackage(this.bucket, row.skill_key, validateDefinition);
-    if (!pkg && row.skill_key.startsWith("system/")) {
-      await ensureCatalog(this.c.env);
-      pkg = await readPackage(this.bucket, row.skill_key, validateDefinition);
-    }
+    // Catálogo do Lab: vem no bundle do Worker. SKILLs do tenant: no R2.
+    const pkg = isCatalogKey(row.skill_key) ? catalogPackage(row.skill_key) : await readPackage(this.bucket, row.skill_key, validateDefinition);
     if (pkg && pkg.version !== row.skill_version) {
       if (row.visibility === "lab" && pkg.meta.visibility !== "lab")
         throw new HttpError(400, `a SKILL ${row.skill_key} deixou de ser de sistema`);

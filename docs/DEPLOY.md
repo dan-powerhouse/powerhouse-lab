@@ -22,7 +22,9 @@
 | Workflows | `powerhouse-lab-provision-tenant`, `powerhouse-lab-automation` | deploy |
 | Cron | `* * * * *` | deploy |
 
-As tabelas do D1 e de cada `TenantDO` são criadas pelo próprio Worker (`CREATE ... IF NOT EXISTS`) na primeira chamada. Na mesma hora, `system/` e `catalog/` do bucket de SKILLs ficam iguais a `skills/` do repositório.
+O deploy (`npm run deploy`, o comando do Workers Builds) aplica as migrações do D1 (`migrations/`, com `wrangler d1 migrations apply`) antes de publicar o Worker. O catálogo de SKILLs (`skills/system`, `skills/catalog`) vai dentro do bundle do Worker; o R2 `powerhouse-lab-skills` guarda só as SKILLs dos tenants. As tabelas de cada `TenantDO` são criadas pelo próprio objeto na primeira chamada.
+
+Mudou o schema do D1: um arquivo novo em `migrations/` (nunca editar um que já foi aplicado). Os testes aplicam as mesmas migrações.
 
 ## Segredos
 

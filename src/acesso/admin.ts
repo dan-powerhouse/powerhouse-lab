@@ -8,7 +8,7 @@ import {
   cleanError, json, newToken, sha256, tenantStub,
 } from "../shared/util";
 import { z } from "zod";
-import { ensureCatalog } from "../espacos/catalogo";
+import { catalogPackage } from "../espacos/catalogo";
 import { DirectoryQuery } from "./esquemas";
 import type { LabRoute } from "./endpoint";
 
@@ -51,8 +51,7 @@ async function runCommand(env: Env, command: string, a: Record<string, any>): Pr
     }
     case "grant_capability": {
       const name = String(a.capability ?? "");
-      await ensureCatalog(env);
-      if (!/^[a-z0-9-]{1,64}$/.test(name) || !(await env.SKILLS.head(`catalog/${name}/SKILL.md`)))
+      if (!/^[a-z0-9-]{1,64}$/.test(name) || !catalogPackage(`catalog/${name}/`))
         throw new HttpError(404, `capacidade não existe no catálogo: ${a.capability}`);
       await env.DB.prepare(
         `INSERT INTO tenant_capabilities (tenant_id, capability_slug) VALUES (?, ?)

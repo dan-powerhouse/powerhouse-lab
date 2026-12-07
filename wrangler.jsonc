@@ -26,10 +26,10 @@
   // Limite de uso nativo: 300 chamadas por minuto por token (ou por IP sem token). Passou = 429.
   "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "4101", "simple": { "limit": 300, "period": 60 } }],
 
-  // Os .sql entram no bundle como texto (o Worker aplica o schema sozinho).
+  // Os .sql e .md entram no bundle como texto (schema de cada TenantDO e o catálogo de SKILLs).
   "rules": [{ "type": "Text", "globs": ["**/*.sql", "**/*.md"], "fallthrough": true }],
 
-  // D1 = plano de controle (criado pelo conector, schema já aplicado).
+  // D1 = plano de controle. Schema em migrations/, aplicado no deploy (npm run deploy).
   "d1_databases": [
     {
       "binding": "DB",

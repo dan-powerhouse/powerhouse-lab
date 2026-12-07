@@ -73,7 +73,7 @@ docs/                 esta documentação
 | `test/seguranca.test.ts` | lê a lista de rotas: toda rota fechada recusa sem login; toda escrita no tenant pede admin (ou está liberada de propósito); membro recebe 403 antes de qualquer efeito |
 | `test/descoberta.test.ts` | raiz e `Link`, health, catálogo de APIs, OpenAPI cobrindo toda rota, cartão MCP, índice de SKILLs com digest, CORS, limite de uso, 405 |
 | `test/mcp.test.ts` | metadados, autenticação, papéis (admin do Lab, admin e membro do tenant), todas as ferramentas |
-| `test/skills.test.ts` | padrão Agent Skills, catálogo no R2 lido pelo Agents SDK, fonte única, marcas, versão por execução, SKILL quebrada, capacidades (referência e versão própria), promoção |
+| `test/skills.test.ts` | padrão Agent Skills, catálogo no bundle lido pelo Agents SDK, fonte única, marcas, versão por execução, SKILL quebrada, capacidades (referência e versão própria), promoção |
 
 `test/src.ts` é o único lugar onde os testes importam código interno. `test/helpers.ts` cria tenants, assina tokens de teste e fala MCP 2026-07-28.
 

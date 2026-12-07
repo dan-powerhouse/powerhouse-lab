@@ -1,7 +1,7 @@
 -- =====================================================================
 -- POWERHOUSE LAB · PLANO DE CONTROLE (D1: powerhouse-lab-control)
 -- Tenants, diretório global, capacidades de cada tenant e a fila de comandos
--- do admin. O Worker aplica este arquivo sozinho (é idempotente).
+-- do admin. Aplicado no deploy por `wrangler d1 migrations apply`.
 -- Também pode ser colado inteiro no console do D1.
 -- =====================================================================
 
@@ -33,7 +33,7 @@ CREATE INDEX IF NOT EXISTS directory_kind ON directory(kind, tenant_id);
 CREATE INDEX IF NOT EXISTS directory_name ON directory(name);
 
 -- O catálogo (workflows de sistema e capacidades) são SKILLs no repositório
--- (skills/system, skills/catalog), sincronizadas no R2 SKILLS pelo Worker.
+-- (skills/system, skills/catalog), dentro do bundle do Worker.
 -- Aqui fica só o registro de quais capacidades cada tenant recebeu.
 CREATE TABLE IF NOT EXISTS tenant_capabilities (
   tenant_id       TEXT NOT NULL REFERENCES tenants(id),
